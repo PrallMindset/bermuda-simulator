@@ -1,0 +1,284 @@
+{
+ "note": "Türen: tools/world/bars_place.py (Lage aus Kartendaten, an die Straßenfassade gesetzt). Innenräume sind frei gestaltet.",
+ "bars": [
+  {
+   "id": "fox",
+   "name": "Fox Bar",
+   "addr": "Barer Str. 47",
+   "door": [
+    242.65,
+    -389.93
+   ],
+   "facing": 1.1951,
+   "mirror": false,
+   "theme": "grunge",
+   "extra": "swing",
+   "size": [
+    8.5,
+    12
+   ],
+   "colors": {
+    "wall": "#6a3a3e",
+    "floor": "#4a3d37",
+    "wood": "#7a4c34",
+    "accent": "#ff4d4d"
+   },
+   "layout": "foxbar"
+  },
+  {
+   "id": "maxe",
+   "name": "Max Emanuel Brauerei",
+   "addr": "Adalbertstr. 33",
+   "door": [
+    454.27,
+    -529.53
+   ],
+   "facing": 2.7728,
+   "mirror": true,
+   "theme": "wirtshaus",
+   "extra": "benches",
+   "size": [
+    11,
+    14
+   ],
+   "colors": {
+    "wall": "#e9dfc8",
+    "floor": "#7a5a3a",
+    "wood": "#6b4424",
+    "accent": "#ffd08a"
+   }
+  },
+  {
+   "id": "soda",
+   "name": "SODA",
+   "addr": "Türkenstr. 51",
+   "door": [
+    415.45,
+    -272.07
+   ],
+   "facing": 1.1495,
+   "mirror": false,
+   "theme": "cafe",
+   "extra": "plants",
+   "size": [
+    9,
+    11.5
+   ],
+   "colors": {
+    "wall": "#d9d2c4",
+    "floor": "#5b5650",
+    "wood": "#8a6a48",
+    "accent": "#7fd6ff"
+   }
+  },
+  {
+   "id": "zeitgeist",
+   "name": "Café Zeitgeist",
+   "addr": "Türkenstr. 74",
+   "door": [
+    479.14,
+    -350.44
+   ],
+   "facing": -1.9571,
+   "mirror": true,
+   "theme": "cafe",
+   "extra": "plants",
+   "size": [
+    10,
+    13
+   ],
+   "colors": {
+    "wall": "#cfc4ae",
+    "floor": "#6a5846",
+    "wood": "#7a5234",
+    "accent": "#ffb347"
+   }
+  },
+  {
+   "id": "tuerkenhof",
+   "name": "Türkenhof",
+   "addr": "Türkenstr. 78",
+   "door": [
+    490.4,
+    -379.04
+   ],
+   "facing": -1.9513,
+   "mirror": false,
+   "theme": "wirtshaus",
+   "extra": "kicker",
+   "size": [
+    10,
+    13
+   ],
+   "colors": {
+    "wall": "#d8c9a8",
+    "floor": "#5e4630",
+    "wood": "#5a3a20",
+    "accent": "#ffcf70"
+   }
+  },
+  {
+   "id": "imperia",
+   "name": "Imperia Bar",
+   "addr": "Adalbertstr. 23",
+   "door": [
+    547.37,
+    -493.12
+   ],
+   "facing": 2.7549,
+   "mirror": true,
+   "theme": "neon",
+   "extra": "plants",
+   "size": [
+    9,
+    12
+   ],
+   "colors": {
+    "wall": "#1f2233",
+    "floor": "#23232b",
+    "wood": "#33364d",
+    "accent": "#c77dff"
+   }
+  },
+  {
+   "id": "nebenan",
+   "name": "Nebenan Brunch & Bar",
+   "addr": "Barer Str. 61",
+   "door": [
+    290.84,
+    -512.89
+   ],
+   "facing": 1.2015,
+   "mirror": false,
+   "theme": "cafe",
+   "extra": "plants",
+   "size": [
+    9,
+    11.5
+   ],
+   "colors": {
+    "wall": "#ece6da",
+    "floor": "#a08a6c",
+    "wood": "#b08a5c",
+    "accent": "#9be28a"
+   }
+  },
+  {
+   "id": "tumult",
+   "name": "Tumult",
+   "addr": "Blütenstr. 4",
+   "door": [
+    434.72,
+    -434.99
+   ],
+   "facing": -0.1977,
+   "mirror": true,
+   "theme": "grunge",
+   "extra": "posters",
+   "size": [
+    8.5,
+    12.5
+   ],
+   "colors": {
+    "wall": "#22201f",
+    "floor": "#1c1a19",
+    "wood": "#3a2a20",
+    "accent": "#ffe14d"
+   }
+  },
+  {
+   "id": "gehoelz",
+   "name": "gehölz",
+   "addr": "Schellingstr. 45",
+   "door": [
+    311.98,
+    -289.56
+   ],
+   "facing": 2.7765,
+   "mirror": false,
+   "theme": "neon",
+   "extra": "plants",
+   "size": [
+    9,
+    12
+   ],
+   "colors": {
+    "wall": "#24332a",
+    "floor": "#3a3026",
+    "wood": "#6a4a2c",
+    "accent": "#5dffb0"
+   }
+  },
+  {
+   "id": "hunt",
+   "name": "James T. Hunt",
+   "addr": "Schellingstr. 32",
+   "door": [
+    388.67,
+    -278.83
+   ],
+   "facing": -0.3653,
+   "mirror": true,
+   "theme": "neon",
+   "extra": "posters",
+   "size": [
+    8.5,
+    11.5
+   ],
+   "colors": {
+    "wall": "#2a2622",
+    "floor": "#3b332c",
+    "wood": "#4c3a2a",
+    "accent": "#ffa64d"
+   }
+  },
+  {
+   "id": "lighv",
+   "name": "Lighv",
+   "addr": "Kellerhof hinter der Fox Bar (Tür links unten an der Treppe)",
+   "door": [
+    225.941,
+    -384.061
+   ],
+   "facing": -1.9465,
+   "mirror": false,
+   "theme": "lighv",
+   "extra": "Keller, Stahltreppe",
+   "size": [
+    21,
+    13
+   ],
+   "colors": {
+    "wall": "#d8d2c6",
+    "floor": "#6f6354",
+    "wood": "#3a3f47",
+    "accent": "#4fb3ff"
+   },
+   "layout": "lighv"
+  },
+  {
+   "id": "bathonclouds",
+   "name": "Bath On Clouds",
+   "addr": "Eckhaus an der Gasse hinter der Fox Bar",
+   "door": [
+    253.27,
+    -421.44
+   ],
+   "facing": 0.4095,
+   "mirror": false,
+   "theme": "boc",
+   "extra": "Bathpads, Badewanne, Liftraum",
+   "size": [
+    13,
+    9
+   ],
+   "colors": {
+    "wall": "#ffffff",
+    "floor": "#ffffff",
+    "wood": "#e9eef5",
+    "accent": "#1f63b0"
+   },
+   "layout": "bathonclouds"
+  }
+ ]
+}
