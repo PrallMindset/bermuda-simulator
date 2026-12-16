@@ -1,0 +1,38 @@
+{
+ "note": "Geldautomaten: tools/world/atms_place.py (Lage aus OpenStreetMap, an die Fassade gesetzt; `moved` = lag außerhalb des Spielfelds und wurde an die nächste Fassade im Feld gesetzt).",
+ "atms": [
+  {
+   "id": "n4111277976",
+   "name": "Stadtsparkasse",
+   "addr": "Barer Str. 41",
+   "pos": [
+    216.29,
+    -322.53
+   ],
+   "facing": 1.1824,
+   "moved": false
+  },
+  {
+   "id": "n6258799463",
+   "name": "IC Cash",
+   "addr": "Schelling-/Amalienstraße",
+   "pos": [
+    533.19,
+    -351.57
+   ],
+   "facing": 2.7779,
+   "moved": true
+  },
+  {
+   "id": "n12431267095",
+   "name": "IC Cash",
+   "addr": "Türkenstraße",
+   "pos": [
+    418.25,
+    -196.86
+   ],
+   "facing": -1.9471,
+   "moved": true
+  }
+ ]
+}
