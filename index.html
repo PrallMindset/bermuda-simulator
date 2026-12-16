@@ -306,7 +306,7 @@
       #online button:hover, #online button:focus-visible, #net-code-box:focus-within { background: var(--teal); border-color: #fff4d8; }
       #online svg { width: 30px; height: 30px; fill: var(--cream); transform: skewX(18deg); }
       #btn-host { left: 296px; width: 312px; }
-      #btn-lobby { left: 395px; top: 797px; width: 700px; font-size: 30px !important; }
+      #btn-lobby { left: 395px; top: 797px; width: 341px; font-size: 23px !important; }
       #net-code-box { left: 624px; width: 262px; color: var(--cream); font: italic 800 28px/1 var(--retro); }
       #net-code-box span { transform: skewX(18deg); }
       #net-code { width: 130px; min-width: 0; border: 0; background: transparent; color: var(--cream); font: italic 800 30px/1 var(--retro); letter-spacing: 0.14em; text-transform: uppercase; transform: skewX(18deg); outline: none; }
@@ -530,9 +530,110 @@
       body.touch-portrait #ask, body.touch-portrait #atm, body.touch-portrait #taxi, body.touch-portrait #jukebox, body.touch-portrait #code { max-height: 410px; overflow-y: auto; overscroll-behavior: contain; }
       body.touch-portrait #taxi, body.touch-portrait #jukebox { bottom: 8px; }
       @media (max-height: 420px) { body.touch-land #touchpad .tp-stick { width: 120px; height: 120px; } body.touch-land #touchpad .tp-stick i { width: 60px; height: 60px; margin: -30px 0 0 -30px; } }
+      #tape-hud,#tape-film{position:fixed;inset:0;pointer-events:none;z-index:16;font:750 clamp(14px,1.35vw,22px) var(--font);color:#fff7e2}
+      #tape-job{position:absolute;top:max(18px,env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left));padding:10px 19px 9px 13px;border-left:4px solid #ffc254;background:linear-gradient(100deg,#18131bfa,#18131bc9);max-width:39vw;box-shadow:0 3px 14px #0002}
+      #tape-job small,#tape-speaker,#tape-meters,#tape-film header,#tape-film small{font:bold .68em/1.6 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em;color:#ffc254}
+      #tape-job b{color:#fff} #tape-meters{color:#ffcbab} #tape-task{margin:2px 0}
+      #tape-hud button,#tape-film button{pointer-events:auto;font:inherit;color:#fff4db;background:#241d29;border:1px solid #ffffff50;border-radius:4px;padding:.53em .95em;cursor:pointer;touch-action:none}
+      #tape-hud button,#tape-film button.picked{color:#1a141c;background:#ffc254;border-color:#ffc254;box-shadow:0 3px #8f4c27}
+      #tape-prompt{position:absolute;bottom:22%;left:50%;transform:translateX(-50%);white-space:nowrap}
+      .screening #hud,.screening #minimap,.screening #touchpad{visibility:hidden}
+      #tape-film{background:linear-gradient(transparent 46%,#0d0a11ed 88%,#09070b);z-index:40;pointer-events:auto;text-align:center}
+      #tape-film header{background:#09070b;padding:0 4vw;height:9%;display:flex;align-items:center;justify-content:space-between}
+      #tape-film>div{position:absolute;bottom:3%;width:100%;padding:0 6vw}
+      #tape-film button{margin:.25em} #tape-film small{display:block;color:#f4efe6b8;margin-top:.7em}
+      #tape-line{font-size:clamp(17px,2vw,34px);line-height:1.16;max-width:42em;margin:.2em auto .6em;text-wrap:balance;text-shadow:0 2px 4px #000}
+      #tape-speaker{font-size:.85em;text-shadow:0 1px 3px black}
+      #tape-meter{position:relative;margin:1em auto;background:repeating-linear-gradient(90deg,#28252e 0 9px,#706574 9px 10px);width:min(560px,75vw);height:24px}
+      #tape-meter i{position:absolute;inset-block:0;background:#f6a732} #tape-meter #tape-needle{width:4px;background:white;inset-block:-6px;box-shadow:0 0 7px black}
+      @media(max-height:520px),(max-width:600px){#tape-job{font-size:12px;padding:5px 9px}#tape-film small{display:none}#tape-film header{height:11%}#tape-film button{padding:.44em .7em}#tape-film>div{bottom:2%}#tape-prompt{bottom:29%}}
+      /* Bath On Clouds – Filz, Messingkante und helle Karten */
+      #poker,#casino:not(.nobtn){background:linear-gradient(112deg,#0d2928f7,#0d191df7 58%,#15202af7);border:1px solid #d5bc795e;border-top:3px solid #ccaf70;border-radius:12px;box-shadow:0 12px 40px #0008;font-variant-numeric:tabular-nums}
+      #poker.compact,#casino.compact:not(.nobtn){width:min(720px,95vw);padding:9px 14px;max-height:47vh;overflow-y:auto}
+      #poker #poker-title,#casino:not(.nobtn) #casino-title{color:#edd39b;text-transform:uppercase;letter-spacing:.09em;font:800 clamp(10px,1vw,13px)/1.2 var(--font);margin:0 0 6px}
+      #poker.myturn{border-top-color:#6bfbc0}
+      #poker-hand,#poker-own{display:flex;align-items:center;gap:4px}
+      #poker-hand{gap:12px;font-size:clamp(12px,1.3vw,16px);text-align:left;margin-bottom:7px}
+      #poker-own{flex-shrink:0} #poker.folded #poker-own{opacity:.55}
+      #poker-cost{margin-left:auto;text-align:right;font-weight:800;color:#9be7c3}
+      #poker .pc{background:linear-gradient(140deg,#fff,#f8f2de);font-weight:900;box-shadow:0 2px 3px #0006}
+      #poker #poker-own .pc{width:2.4em;height:2.6em;font-size:1.04em}
+      #poker.compact #poker-table{display:flex;justify-content:space-between;border:0;border-radius:5px;padding:4px 8px;gap:6px;background:#071713b3}
+      #poker.compact .pc{width:2.4em;height:1.8em;font-size:clamp(12px,1.2vw,16px)}
+      #poker #poker-pot{color:#edce8f}
+      #poker-buttons button,#casino-buttons button{font:800 clamp(12px,1.2vw,16px)/1.1 var(--font);background:#233734;border:1px solid #a6c5ba45;color:#f9f4e8;padding:10px 5px;min-height:40px;border-radius:6px;overflow-wrap:anywhere}
+      #poker #poker-buttons .sel,#casino #casino-buttons .sel{background:#ffcf74;color:#151c1f;box-shadow:inset 0 -3px #b58e44}
+      #poker-buttons button:not(:disabled):hover,#casino-buttons button:not(:disabled):hover{border-color:#ffcf74}
+      #poker #poker-info,#casino #casino-info{color:#c2d5cf;line-height:1.35;font-size:clamp(11px,1.1vw,14px)}
+      @media(max-height:520px){#poker.compact,#casino.compact:not(.nobtn){padding:4px 8px;max-height:56vh}#poker.compact #poker-title{display:none}#poker.compact #poker-hand{margin-bottom:3px}#poker.compact #poker-own .pc{height:2em}#poker-buttons button,#casino-buttons button{padding:5px;min-height:35px}}
+      #snow { position:fixed;inset:0;pointer-events:none;z-index:5;font:italic 900 clamp(12px,1.3vw,20px)/1 Arial,sans-serif;color:white;letter-spacing:.03em; }
+      body.touch-portrait #snow {height:var(--game-h);font-size:8px}
+      body.touch-portrait #sn-help {display:none}
+      body.touch-portrait #sn-card {top:28%;font-size:7px}
+      body.touch-portrait #sn-trick {top:35%}
+      #sn-line { height:5px;background:#d1ff38; }
+      #snow small,#sn-tip {display:block;font:800 .76em/1.5 Arial,sans-serif;letter-spacing:.12em;color:#d1ff38;white-space:pre}
+      #snow b {font:italic 1000 2.75em/1.08 Arial,sans-serif;letter-spacing:-.05em}
+      .sn-left,.sn-right {position:absolute;top:4%;background:#0b152fe8;padding:.8em 1.35em;min-width:9em;transform:skew(-6deg);border-left:5px solid #00e6ff}
+      .sn-left {left:3%} .sn-right {right:3%;text-align:right;border-color:#ff397c}
+      .sn-bar {background:#354867;height:.45em;margin:.2em 0}
+      #sn-fill {height:100%;background:#d1ff38}
+      #sn-card,#sn-trick,#sn-help {position:absolute;left:50%;transform:translateX(-50%);text-align:center}
+      #sn-card {top:9%;padding:1em 2em .6em;background:#0b152ff2;border-top:4px solid #d1ff38;white-space:nowrap;clip-path:polygon(3% 0,100% 0,97% 100%,0 100%)}
+      #sn-card strong {display:block;font:italic 1000 2.9em/1.12 Arial,sans-serif;letter-spacing:-.06em}
+      #sn-card b {display:inline-block;background:#d1ff38;color:#10162c;font-size:1.15em;padding:.35em 1.5em;margin-top:.7em}
+      #sn-tip {color:#b4d7f0} #sn-card p {font:600 .78em/1.45 Arial,sans-serif}
+      #sn-trick {top:21%;font-size:1.85em;white-space:nowrap;font-weight:1000;letter-spacing:-.04em;text-shadow:0 3px 1px #10162c,0 0 7px #10162c}
+      #sn-help {bottom:3%;font:700 .88em/1.35 Arial,sans-serif;background:#0b152fdf;padding:.55em 1.2em;white-space:pre-wrap;width:max-content;max-width:92vw}
+      #sn-trick {max-width:72vw;white-space:normal;line-height:1.04}
+      #sn-status,#sn-gauge {position:absolute;right:3.5%;transform:skewX(-8deg)}
+      #sn-status {top:calc(4% + 8.6em);font-size:.87em;letter-spacing:.07em;padding:.35em .8em;color:#d1ff38;background:#101932e8}
+      #sn-status:empty {display:none}
+      #sn-gauge {top:calc(4% + 9.3em);background:#102038b0;width:8.2em;height:.38em;border:1px solid #fff9}
+      #sn-pressure {height:100%;background:#d1ff38}
+      #sn-status.warn,#sn-gauge.warn #sn-pressure {background:#d82950;color:white}
+      #snow.sn-guide-open > :not(#sn-guide){display:none}
+      #snow.sn-guide-open{background:#040b22a8}
+      #sn-guide{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#09162df7;width:min(93vw,51em);border-top:5px solid #d1ff38;box-shadow:0 12px 48px #00102c55;font:700 min(1.46vw,3.2vh,21px)/1.4 Arial,sans-serif;letter-spacing:0;padding:1.55em 1.8em;box-sizing:border-box}
+      #sn-guide header{display:flex;align-items:center;justify-content:space-between;font-style:italic}
+      #sn-guide header strong{font-size:2.1em;font-weight:1000;letter-spacing:-.05em}
+      #sn-guide header span{background:#d1ff38;color:#07132e;padding:.4em 1em;transform:skew(-6deg)}
+      #sn-guide main{display:grid;grid-template-columns:1.2fr 1fr;gap:2.3em;margin:.9em 0}
+      #sn-guide h3{margin:0 0 .45em;font-size:.81em;color:#00e6ff;letter-spacing:.13em}
+      #sn-guide section+section h3{color:#ff73a6}
+      #sn-guide section div{display:flex;justify-content:space-between;padding:.29em 0;border-bottom:1px solid #415271}
+      #sn-guide kbd{font:700 .94em/1.5 Arial,sans-serif;color:#c5d5ef}
+      #sn-guide footer{color:#c5d5ef;font-size:.9em}
+      #sn-guide em{color:#d1ff38}
+      @media(max-aspect-ratio:4/5){#sn-guide{font-size:min(3.12vw,1.98vh);padding:1em}#sn-guide main{grid-template-columns:1fr;gap:1em}}
+      #snow.sn-replay > :is(#sn-status,#sn-standings,#sn-card,.sn-left,.sn-right,#sn-gauge){display:none}
+      #snow.sn-replay {box-shadow:inset 0 5vh #080e19,inset 0 -5vh #080e19}
+      #snow.sn-replay #sn-help {bottom:6%}
+      #snow.sn-replay #sn-trick {top:15%;font-size:1.33em}
+      #snow.sn-replay #sn-pulse {top:7%}
+      #sn-switch {margin-top:.75em;color:#d1ff38}
+      #sn-help:empty,#sn-pulse:empty {display:none}
+      #sn-pulse {position:absolute;top:11%;left:50%;transform:translateX(-50%) skewX(-7deg);color:#182035;background:#d1ff38;padding:.45em 1.2em;white-space:pre;font-weight:1000}
+      #sn-pulse.start {top:21%;font-size:6em;padding:.1em .3em;letter-spacing:-.08em;background:none;color:white;text-shadow:.05em .04em #10162c,.09em .08em #ff3962}
+      #sn-place {position:absolute;left:3%;top:4%;font-size:1.55em;letter-spacing:-.05em;text-shadow:.08em .08em #11192f,0 0 .4em #11192f}
+      #sn-peers {position:absolute;right:3%;top:24%;background:#081328ed;color:#d9ecff;white-space:pre;text-align:right;font:700 .82em/1.65 Arial,sans-serif;font-variant-numeric:tabular-nums;padding:.45em 1em;border-right:4px solid #00e6ff}
+      #sn-peers::first-line {color:#00e6ff;letter-spacing:.09em}
+      #snow.sn-replay #sn-peers{display:none}
+      @media(max-width:760px),(max-height:520px){#sn-peers{top:auto;bottom:15%;font-size:.77em}}
+      #sn-rank {color:#dcff3b}
+      #sn-path {position:absolute;left:4.7%;bottom:28%;height:44%;width:5px;border:2px solid #fff9;border-radius:4px;background:linear-gradient(to top,#13213e 32.5%,white 32.5% 34%,#13213e 34% 66%,white 66% 67.5%,#13213e 67.5%);}
+      #sn-path i {position:absolute;width:.75em;height:.75em;transform:translate(-39%,50%) rotate(45deg);background:#ff4870;border:2px solid #14213c}
+      #sn-path #sn-dot0 {z-index:2;background:#d1ff38;width:1em;height:1em;box-shadow:0 0 0 2px #fff}
+      #sn-standings:not([hidden]) ~ .sn-left {top:auto;bottom:5%;border-color:#d1ff38;}
+      #sn-card {box-shadow:0 0 45px #0e162a77;background:linear-gradient(110deg,#081328f5,#202f50eb)}
+      .sn-bar {position:relative;height:.65em}
+      .sn-bar:after {content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 8.6%,#0b152f 8.6% 10%)}
+      #sn-fill {background:linear-gradient(to right,#ffe343,#d1ff38)}
+      @media(max-width:1050px){#sn-help{bottom:1%;font-size:.77em;max-width:60vw}#sn-card{top:12%;font-size:.9em}#sn-pulse{font-size:.78em}}
+      @media(max-width:760px),(max-height:520px){#snow{font-size:10px}#sn-card{top:22%;font-size:clamp(8px,2.4vw,10px)}.sn-left,.sn-right{padding:.35em .6em}#sn-trick{top:32%;font-size:1.25em}}
     </style>
     <link rel="icon" href="data:," />
-    <script type="module" crossorigin src="/bermuda-simulator/assets/index-BzXgBi1S.js"></script>
+    <script type="module" crossorigin src="/bermuda-simulator/assets/index-DJYfwa6H.js"></script>
     <link rel="modulepreload" crossorigin href="/bermuda-simulator/assets/rapier-DF-pmKUu.js">
   </head>
   <body>
@@ -544,6 +645,71 @@
     <div id="fade"></div>
     <canvas id="game"></canvas>
 
+    <div id="tape-hud" hidden>
+      <div id="tape-job">
+        <small>◉ ◉　 SEITE B　 /　 <b id="tape-chapter"></b></small>
+        <div id="tape-task"></div><strong id="tape-meters"></strong>
+      </div>
+      <button id="tape-prompt" hidden></button>
+    </div>
+    <section id="tape-film" hidden aria-label="Seite B">
+      <header>◉ ◉　 BERMUDA　 /　 SEITE B <button id="tape-exit">Zurück　 B / ⌫</button></header>
+      <div>
+        <strong id="tape-speaker"></strong>
+        <div id="tape-line" aria-live="polite"></div>
+        <div id="tape-meter" hidden><i id="tape-band"></i><i id="tape-needle"></i></div>
+        <button id="tape-a"></button><button id="tape-b"></button>
+        <small>← →　 Wählen　　 N / A　 Bestätigen</small>
+      </div>
+    </section>
+    <div id="snow" hidden>
+      <aside id="sn-guide" hidden>
+        <small>RENEGADE &nbsp; /// &nbsp; PAUSE</small>
+        <header><strong>TRICKLISTE</strong><span>F / D-Pad ↓ · Weiter</span></header>
+        <main>
+          <section><h3>01 &nbsp; FAHRTECHNIK</h3>
+            <div>Kurve · Hocke · Bremse<kbd>A D · W · S / LS</kbd></div>
+            <div>Sprung laden, lösen<kbd>Leer / A oder RS ↓ ↑</kbd></div>
+            <div>Nose · Tail Press<kbd>Q · E / RS halb ↑ ↓</kbd></div>
+            <div>Butter<kbd>Press + Lenken</kbd></div>
+            <div>Spin · Flip<kbd>← → · ↑ ↓ / RS</kbd></div>
+            <div>Rote Rail<kbd>O / RB halten</kbd></div>
+            <div>Boost<kbd>J / X</kbd></div>
+            <div>Zeitlupe<kbd>V / View</kbd></div>
+          </section>
+          <section><h3>02 &nbsp; GRABS IN DER LUFT</h3>
+            <div>Melon<kbd>U / LB</kbd></div>
+            <div>Indy<kbd>O / RB</kbd></div>
+            <div>Mute<kbd>G / LT</kbd></div>
+            <div>Tail<kbd>H / RT</kbd></div>
+            <div>Nose<kbd>U + G / LB + LT</kbd></div>
+            <div>Stalefish<kbd>O + H / RB + RT</kbd></div>
+            <div>Method<kbd>U + O / LB + RB</kbd></div>
+            <div>Seatbelt<kbd>G + H / LT + RT</kbd></div>
+          </section>
+        </main>
+        <footer><em>Grab + K / Y</em> für einen Tweak oder bei vollem Boost für ein Special.<br>Vor der Landung loslassen und das Brett in Fahrtrichtung ausrichten.</footer>
+      </aside>
+      <div id="sn-line"></div>
+      <div id="sn-standings">
+        <div id="sn-place"><b id="sn-rank"></b> / <span id="sn-total">6</span></div>
+        <div id="sn-path"><i id="sn-dot0"></i><i id="sn-dot1"></i><i id="sn-dot2"></i><i id="sn-dot3"></i><i id="sn-dot4"></i><i id="sn-dot5"></i></div>
+      </div>
+      <div id="sn-peers" hidden></div>
+      <div id="sn-pulse"></div>
+      <div class="sn-left"><small id="sn-zone"></small><b id="sn-speed"></b> KM/H<small id="sn-meta"></small></div>
+      <div class="sn-right"><small id="sn-chain"></small><b id="sn-score"></b>
+        <div class="sn-bar"><div id="sn-fill"></div></div><small id="sn-power"></small></div>
+      <div id="sn-card">
+        <small>RENEGADE &nbsp; /// &nbsp; BERMUDA SNOW CLUB</small>
+        <strong id="sn-title"></strong><span id="sn-tip"></span>
+        <b id="sn-go"></b>
+        <small id="sn-switch"></small>
+        <p id="sn-how">W / Stick vor &nbsp;·&nbsp; Hocke &nbsp; / &nbsp; S / zurück &nbsp;·&nbsp; Bremsen<br>Leertaste / A laden &amp; lösen oder RS ↓ ↑ &nbsp;·&nbsp; Sprung<br>In der Luft &nbsp;·&nbsp; Pfeile / rechter Stick drehen &nbsp;·&nbsp; U O G H / Schultertasten greifen<br>K / Y + Grab &nbsp;·&nbsp; Tweak oder Special &nbsp; / &nbsp; V / View &nbsp;·&nbsp; Zeitlupe</p>
+      </div>
+      <div id="sn-status"></div><div id="sn-gauge" hidden><div id="sn-pressure"></div></div>
+      <div id="sn-trick"></div><div id="sn-help"></div>
+    </div>
     <div id="hud" hidden>
       <div id="poolhud" hidden aria-label="Billard">
         <div class="ph-side ph-l"><img class="ph-face" alt=""><div><b class="ph-name"></b><div class="ph-balls"></div></div></div>
@@ -580,6 +746,7 @@
       </div>
       <div id="poker" hidden role="dialog" aria-labelledby="poker-title">
         <p id="poker-title">Poker</p>
+        <div id="poker-hand"><span id="poker-own"></span><strong id="poker-read"></strong><span id="poker-cost"></span></div>
         <div id="poker-table"><div id="poker-board"></div><b id="poker-pot"></b></div>
         <div id="poker-seats"></div>
         <div id="poker-buttons"><button data-i="0">Fold</button><button data-i="1">Check</button><button data-i="2">Raise</button><button data-i="3">Aufstehen</button></div>
@@ -691,6 +858,10 @@
             <b>Esc</b><span>Pause</span>
             <b>R / T</b><span>Item wählen (Controller: R1 / L1)</span>
             <b>F / linke Maustaste</b><span>Item einsetzen: zuschlagen, treten, trinken, rauchen (Controller: B)</span>
+            <b>N</b><span>Leute ansprechen</span>
+            <b>Flipphone · F / B</b><span>Taxi rufen · hinten mit E / Y einsteigen</span>
+            <b>Snowboard</b><span>E / Y · Hoftür auf der Karte</span>
+          <b>Skateboard</b><span>F / B auf und ab · K / Y + Seite für Powerslide</span>
             <b>M</b><span>Übersichtskarte (Controller: View-Taste)</span>
             <b>E</b><span>Tür, Theke, Klo, Automat, Taxi: benutzen (Controller: Y)</span>
             <b>Q</b><span>An der Theke: Swani; am Klo: pissen; im PC-Minispiel: abbrechen (Controller: B)</span>
@@ -730,6 +901,10 @@
           <b>Leertaste</b><span>Springen</span>
           <b>R / R1, T / L1</b><span>Item wählen (vor / zurück)</span>
           <b>F, Maus links / B</b><span>Item einsetzen</span>
+          <b>N</b><span>Leute ansprechen</span>
+          <b>Flipphone · F / B</b><span>Taxi rufen · hinten mit E / Y einsteigen</span>
+          <b>Snowboard</b><span>E / Y · Hoftür auf der Karte</span>
+          <b>Skateboard</b><span>G / LT ausrollen · F / B auf und ab · K / Y + Seite für Powerslide</span>
           <b>Pfeil hoch / Steuerkreuz hoch</b><span>Sprechen (Thorsten, Josh)</span>
           <b>F3</b><span>Debug-Anzeige (dann F4 Teleport, F5 Freiflug)</span>
         </div>
