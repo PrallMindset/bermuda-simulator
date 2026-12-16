@@ -530,23 +530,6 @@
       body.touch-portrait #ask, body.touch-portrait #atm, body.touch-portrait #taxi, body.touch-portrait #jukebox, body.touch-portrait #code { max-height: 410px; overflow-y: auto; overscroll-behavior: contain; }
       body.touch-portrait #taxi, body.touch-portrait #jukebox { bottom: 8px; }
       @media (max-height: 420px) { body.touch-land #touchpad .tp-stick { width: 120px; height: 120px; } body.touch-land #touchpad .tp-stick i { width: 60px; height: 60px; margin: -30px 0 0 -30px; } }
-      #tape-hud,#tape-film{position:fixed;inset:0;pointer-events:none;z-index:16;font:750 clamp(14px,1.35vw,22px) var(--font);color:#fff7e2}
-      #tape-job{position:absolute;top:max(18px,env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left));padding:10px 19px 9px 13px;border-left:4px solid #ffc254;background:linear-gradient(100deg,#18131bfa,#18131bc9);max-width:39vw;box-shadow:0 3px 14px #0002}
-      #tape-job small,#tape-speaker,#tape-meters,#tape-film header,#tape-film small{font:bold .68em/1.6 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em;color:#ffc254}
-      #tape-job b{color:#fff} #tape-meters{color:#ffcbab} #tape-task{margin:2px 0}
-      #tape-hud button,#tape-film button{pointer-events:auto;font:inherit;color:#fff4db;background:#241d29;border:1px solid #ffffff50;border-radius:4px;padding:.53em .95em;cursor:pointer;touch-action:none}
-      #tape-hud button,#tape-film button.picked{color:#1a141c;background:#ffc254;border-color:#ffc254;box-shadow:0 3px #8f4c27}
-      #tape-prompt{position:absolute;bottom:22%;left:50%;transform:translateX(-50%);white-space:nowrap}
-      .screening #hud,.screening #minimap,.screening #touchpad{visibility:hidden}
-      #tape-film{background:linear-gradient(transparent 46%,#0d0a11ed 88%,#09070b);z-index:40;pointer-events:auto;text-align:center}
-      #tape-film header{background:#09070b;padding:0 4vw;height:9%;display:flex;align-items:center;justify-content:space-between}
-      #tape-film>div{position:absolute;bottom:3%;width:100%;padding:0 6vw}
-      #tape-film button{margin:.25em} #tape-film small{display:block;color:#f4efe6b8;margin-top:.7em}
-      #tape-line{font-size:clamp(17px,2vw,34px);line-height:1.16;max-width:42em;margin:.2em auto .6em;text-wrap:balance;text-shadow:0 2px 4px #000}
-      #tape-speaker{font-size:.85em;text-shadow:0 1px 3px black}
-      #tape-meter{position:relative;margin:1em auto;background:repeating-linear-gradient(90deg,#28252e 0 9px,#706574 9px 10px);width:min(560px,75vw);height:24px}
-      #tape-meter i{position:absolute;inset-block:0;background:#f6a732} #tape-meter #tape-needle{width:4px;background:white;inset-block:-6px;box-shadow:0 0 7px black}
-      @media(max-height:520px),(max-width:600px){#tape-job{font-size:12px;padding:5px 9px}#tape-film small{display:none}#tape-film header{height:11%}#tape-film button{padding:.44em .7em}#tape-film>div{bottom:2%}#tape-prompt{bottom:29%}}
       /* Bath On Clouds – Filz, Messingkante und helle Karten */
       #poker,#casino:not(.nobtn){background:linear-gradient(112deg,#0d2928f7,#0d191df7 58%,#15202af7);border:1px solid #d5bc795e;border-top:3px solid #ccaf70;border-radius:12px;box-shadow:0 12px 40px #0008;font-variant-numeric:tabular-nums}
       #poker.compact,#casino.compact:not(.nobtn){width:min(720px,95vw);padding:9px 14px;max-height:47vh;overflow-y:auto}
@@ -633,7 +616,7 @@
       @media(max-width:760px),(max-height:520px){#snow{font-size:10px}#sn-card{top:22%;font-size:clamp(8px,2.4vw,10px)}.sn-left,.sn-right{padding:.35em .6em}#sn-trick{top:32%;font-size:1.25em}}
     </style>
     <link rel="icon" href="data:," />
-    <script type="module" crossorigin src="/bermuda-simulator/assets/index-DJYfwa6H.js"></script>
+    <script type="module" crossorigin src="/bermuda-simulator/assets/index-BxyZ5_ay.js"></script>
     <link rel="modulepreload" crossorigin href="/bermuda-simulator/assets/rapier-DF-pmKUu.js">
   </head>
   <body>
@@ -645,23 +628,6 @@
     <div id="fade"></div>
     <canvas id="game"></canvas>
 
-    <div id="tape-hud" hidden>
-      <div id="tape-job">
-        <small>◉ ◉　 SEITE B　 /　 <b id="tape-chapter"></b></small>
-        <div id="tape-task"></div><strong id="tape-meters"></strong>
-      </div>
-      <button id="tape-prompt" hidden></button>
-    </div>
-    <section id="tape-film" hidden aria-label="Seite B">
-      <header>◉ ◉　 BERMUDA　 /　 SEITE B <button id="tape-exit">Zurück　 B / ⌫</button></header>
-      <div>
-        <strong id="tape-speaker"></strong>
-        <div id="tape-line" aria-live="polite"></div>
-        <div id="tape-meter" hidden><i id="tape-band"></i><i id="tape-needle"></i></div>
-        <button id="tape-a"></button><button id="tape-b"></button>
-        <small>← →　 Wählen　　 N / A　 Bestätigen</small>
-      </div>
-    </section>
     <div id="snow" hidden>
       <aside id="sn-guide" hidden>
         <small>RENEGADE &nbsp; /// &nbsp; PAUSE</small>
@@ -858,7 +824,6 @@
             <b>Esc</b><span>Pause</span>
             <b>R / T</b><span>Item wählen (Controller: R1 / L1)</span>
             <b>F / linke Maustaste</b><span>Item einsetzen: zuschlagen, treten, trinken, rauchen (Controller: B)</span>
-            <b>N</b><span>Leute ansprechen</span>
             <b>Flipphone · F / B</b><span>Taxi rufen · hinten mit E / Y einsteigen</span>
             <b>Snowboard</b><span>E / Y · Hoftür auf der Karte</span>
           <b>Skateboard</b><span>F / B auf und ab · K / Y + Seite für Powerslide</span>
@@ -901,7 +866,6 @@
           <b>Leertaste</b><span>Springen</span>
           <b>R / R1, T / L1</b><span>Item wählen (vor / zurück)</span>
           <b>F, Maus links / B</b><span>Item einsetzen</span>
-          <b>N</b><span>Leute ansprechen</span>
           <b>Flipphone · F / B</b><span>Taxi rufen · hinten mit E / Y einsteigen</span>
           <b>Snowboard</b><span>E / Y · Hoftür auf der Karte</span>
           <b>Skateboard</b><span>G / LT ausrollen · F / B auf und ab · K / Y + Seite für Powerslide</span>
