@@ -69,16 +69,28 @@ async function withBartu() {
     code = code.replace(before, () => after);
   }
   try {
-    const {improveMotion} = await import('./motion.js?v=2');
+    const {improveMotion} = await import('./motion.js?v=3');
     code = improveMotion(code);
   } catch (error) {
     console.warn('Standardanimationen aktiv', error);
   }
   try {
-    const {improveSnow} = await import('./snow-physics.js?v=1');
+    const {improveSnow} = await import('./snow-physics.js?v=2');
     code = improveSnow(code);
   } catch (error) {
     console.warn('Standardphysik aktiv', error);
+  }
+  try {
+    const {improveCamera} = await import('./snow-camera.js?v=1');
+    code = improveCamera(code);
+  } catch (error) {
+    console.warn('Standardkamera aktiv', error);
+  }
+  try {
+    const {improveTrails} = await import('./snow-trails.js?v=1');
+    code = improveTrails(code);
+  } catch (error) {
+    console.warn('Lichtspuren deaktiviert', error);
   }
   await import('./bartu.js?eis2');
   const header = 'import {minaLabel} from '+asset('./mina-labels.js')+';\nimport * as MinaRobert from '+asset('./mina-robert.js?v=2')+';\nimport * as Bartu53 from '+asset('./bartu.js?eis2')+';\n';

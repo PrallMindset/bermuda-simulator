@@ -617,7 +617,11 @@
     </style>
     <link rel="icon" href="data:," />
     <script src="/bermuda-simulator/assets/stop-displays.js?v=1x2-1"></script>
-    <script type="module" crossorigin src="/bermuda-simulator/assets/bartu-start.js?v=snowphysics1"></script>
+    <link rel="modulepreload" crossorigin href="/bermuda-simulator/assets/motion.js?v=3">
+    <link rel="modulepreload" crossorigin href="/bermuda-simulator/assets/snow-physics.js?v=2">
+    <link rel="modulepreload" crossorigin href="/bermuda-simulator/assets/snow-camera.js?v=1">
+    <link rel="modulepreload" crossorigin href="/bermuda-simulator/assets/snow-trails.js?v=1">
+    <script type="module" crossorigin src="/bermuda-simulator/assets/bartu-start.js?v=snowride2"></script>
     <link rel="modulepreload" crossorigin href="/bermuda-simulator/assets/rapier-DF-pmKUu.js">
   </head>
   <body>
@@ -640,7 +644,7 @@
             <div>Nose · Tail Press<kbd>Q · E / RS halb ↑ ↓</kbd></div>
             <div>Butter<kbd>Press + Lenken</kbd></div>
             <div>Spin · Flip<kbd>← → · ↑ ↓ / RS</kbd></div>
-            <div>Rote Rail<kbd>O / RB halten</kbd></div>
+            <div>Rail · Anfahrt oder Sprung<kbd>O / RB halten</kbd></div>
             <div>Boost<kbd>J / X</kbd></div>
             <div>Zeitlupe<kbd>V / View</kbd></div>
           </section>
@@ -655,7 +659,7 @@
             <div>Seatbelt<kbd>G + H / LT + RT</kbd></div>
           </section>
         </main>
-        <footer><em>Grab + K / Y</em> für einen Tweak oder bei vollem Boost für ein Special.<br>Vor der Landung loslassen und das Brett in Fahrtrichtung ausrichten.</footer>
+        <footer><em>Grab + K / Y</em> für einen Tweak oder bei vollem Boost für ein Special.<br>Grab vor der Landung lösen. Über der Rail O / RB halten und das Brett ausrichten.</footer>
       </aside>
       <div id="sn-line"></div>
       <div id="sn-standings">

@@ -130,7 +130,36 @@ function createMotion() {
     foot.y += lift * Math.sin(Math.PI * u);
     foot.z += .05 * Math.sin(Math.PI * u);
   }
-  return { skatePose, pushFoot, play, tick, state, cadence, heading, remember, guest, damp };
+  // Keep the grab target on the board through a turn, then let the arms
+  // open and the legs extend before the rider has to take their weight.
+  function snowStyle(pose, run, dt, height, reset) {
+    const timeLeft = run.air && run.vy < 0 ?
+      run.landingIn || height / Math.max(1, -run.vy) : Infinity;
+    const clean = !run.fall && run.rail < 0;
+    const load = clean && !run.air ?
+      Math.max(run.charge, pose.compress * .75, .48 * pose.speedTuck, .62 * pose.boost) : 0;
+    const opening = clean && run.air ?
+      (1 - $a(timeLeft, .11, .33)) * $a(run.airTime, .09, .27) : 0;
+    // Infer angular speed from replicated angles too. Remote riders do not
+    // send local stick velocity, and the same pose must survive interpolation.
+    const spin = run.spin ?? 0, flip = run.flip ?? 0;
+    const delta = run.time - pose.angleTime;
+    if (reset) pose.angleSpeed = 0;
+    else if (delta > 0) pose.angleSpeed = Math.min(1,
+      Math.hypot((spin-pose.lastSpin)/Pt.spin, (flip-pose.lastFlip)/Pt.flip) / delta);
+    pose.lastSpin = spin;
+    pose.lastFlip = flip;
+    pose.angleTime = run.time;
+    const compact = clean && run.air ?
+      Math.max(pose.angleSpeed, run.grab ? .75 : 0) * $a(run.airTime, .055, .23) * (1-opening) : 0;
+    pose.load += (load-pose.load) * (reset ? 1 : damp(run.air ? 24 : 12, dt));
+    pose.compact += (compact-pose.compact) * (reset ? 1 : damp(16, dt));
+    pose.open += (opening-pose.open) * (reset ? 1 : damp(run.air ? 22 : 14, dt));
+    const grip = run.air && run.grab && run.grab === pose.grab && timeLeft > .26;
+    pose.reach = Math.max(0, Math.min(1,
+      pose.reach + (grip ? dt / ve.grabIn : -dt / ve.grabOut)));
+  }
+  return { skatePose, pushFoot, snowStyle, play, tick, state, cadence, heading, remember, guest, damp };
 }
 
 export function improveMotion(source) {
@@ -163,18 +192,23 @@ export function improveMotion(source) {
     ['+.12*x),xt.z+=Bt*.31*u*r', '+.12*x+.34*(e.lean-e.bankLag)),xt.z+=Bt*.31*u*r'],
     ['this.cam.yaw+=p*Math.min(1,t*(e.skateSpeed>1?2.4:.6))','this.cam.yaw+=p*BermudaMotion.damp(e.skateSpeed>1?2.45:.61,t)'],
     // Snowboard — curved unloading through edge changes, then pressure build-up.
-    ['static channels=["reach","edge"', 'pressure=0;transfer=0;static channels=["pressure","transfer","reach","edge"'],
+    ['static channels=["reach","edge"', 'pressure=0;transfer=0;load=0;compact=0;open=0;angleTime=0;angleSpeed=0;lastSpin=0;lastFlip=0;static channels=["load","compact","open","pressure","transfer","reach","edge"'],
     ['this.trail+=(this.edge-this.trail)*g,this.look+=', 'this.trail+=(this.edge-this.trail)*g;const carving=t.air||t.fall||t.rail>=0?0:Math.min(1,t.speed/17)*(1-Math.min(1,Math.abs(this.skid)));this.pressure+=((carving*this.edge*this.edge)-this.pressure)*(o?1:BermudaMotion.damp(9,e));this.transfer+=(carving*Math.min(1,Math.abs(this.edge-this.trail)*2.8)-this.transfer)*r;this.look+='],
     ['.21+.7*t.charge+.29*Math.abs(this.edge)', '.205+.7*t.charge+.17*Math.abs(this.edge)+.195*this.pressure-.078*this.transfer'],
     ['+.08*this.railSway-Lt.pressShift', '+.08*this.railSway+this.stance*(.046*this.transfer-.052*this.pressure-.04*this.rebound)-Lt.pressShift'],
     ['+.04*p-.05*Math.abs(this.skid)', '+.04*p+.044*A*this.pressure-.05*Math.abs(this.skid)'],
-    ['.27+.49*u+.17*A+.32*m+.23*this.rebound', '.25+.49*u+.17*A+.32*m+.19*this.rebound+.09*this.pressure'],
+    ['.27+.49*u+.17*A+.32*m+.23*this.rebound', '.25+.49*u+.17*A+.26*m+.19*this.rebound+.09*this.pressure+.16*this.load+.12*this.compact-.12*this.open'],
     ['-.08*this.look-.16*this.railSway+.22*this.press', '-.08*this.look-.16*this.railSway+.22*this.press-.09*this.transfer*this.stance+.1*this.rebound*this.stance'],
     ['+.11*this.look+.14*this.wind,Vb[1]=.12+.09*u', '+.11*this.look+.14*this.wind+.11*this.stance*(this.transfer-this.pressure)+.08*L*this.impact,Vb[1]=.12+.09*u'],
-    ['.22*this.land,$=-.52', '.22*this.land+.09*this.transfer,$=-.52'],
-    ['+.16*L*this.railSway+g*2', '+.16*L*this.railSway+g*2+.18*L*p-.12*it*this.pressure'],
-    ['+.19*p+.18*this.rebound-.22*this.skid*it', '+.19*p+.18*this.rebound-.22*this.skid*it+.16*it*this.transfer'],
-    ['this.reach||(this.grab=t.grab),t.grab&&t.grab===this.grab?', 'this.reach||(this.grab=t.grab),t.air&&t.grab&&t.grab===this.grab&&(t.vy>=0||d>.74)?'],
+    // The leading hand comes down beside the knee in the run-in. Draw the
+    // elbows in for rotation, spread for balance, then absorb on one side.
+    ['.22*this.land,$=-.52', '.22*this.land+.09*this.transfer-.2*this.load-.31*this.compact+.15*this.open,$=-.52'],
+    ['+.16*L*this.railSway+g*2', '+.16*L*this.railSway+g*2+.18*L*p-.12*it*this.pressure-.18*it*this.load-.14*this.compact+.48*this.open-.23*it*this.impact'],
+    ['+.19*p+.18*this.rebound-.22*this.skid*it', '+.19*p+.18*this.rebound-.22*this.skid*it+.16*it*this.transfer+.19*it*this.load+.24*this.compact-.12*this.open'],
+    ['this.reach||(this.grab=t.grab),t.grab&&t.grab===this.grab?this.reach=Math.min(1,this.reach+e/ve.grabIn):this.reach=Math.max(0,this.reach-e/ve.grabOut)', 'this.reach||(this.grab=t.grab),BermudaMotion.snowStyle(this,t,e,i,o)'],
+    ['this.flex+.46*this.tuck+.78*this.impact', 'this.flex+.48*this.tuck+.27*this.compact-.14*this.open+.86*this.impact'],
+    ['+.14*this.tuck+.16*w', '+.14*this.tuck+.065*this.compact*(1-w)+.16*w'],
+    ['+.18*this.land+.48*this.guard', '+.18*this.land+.13*this.open+.48*this.guard'],
 
     // Start at most one new street character per frame, nearest first.
     ['this.group.visible=e;for(const l of this.list){const h=l.src;h.prev.x=', 'this.group.visible=e;let nearest=null,limit=ya.range+6;for(const l of this.list){const h=l.src;h.prev.x='],
