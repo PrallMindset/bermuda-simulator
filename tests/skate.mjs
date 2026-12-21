@@ -22,8 +22,12 @@ const guest = part('const op=()=>','const Or={ride:')+part('const ga=op()', 'cla
   +'function snapshot(s){const i={};'+part('i.facing=s.facing+(s.skating',',i.state=s.state')
   +';i.fx='+part('(this.player.skating?64|', '|(this.outfitOn?128:0)')+';return i}';
 const node=()=>({style:{},appendChild(){}});
-const {World,Rider,Session,Tricks,Score,Balance,Manual,dt,Guest,snapshot,op,wW,Hud}=Function('window','document','navigator','Yi',
-  src+guest+';return {World:Xj,Rider:uY,Session,Tricks:lA,Score:_j,Balance:Sj,Manual:Ej,dt:Ae.fixedDt,Guest,snapshot,op,wW,Hud:Ij}')(
+// Build the actual city park, including its world transform, trimesh and
+// coping. Only the decorative sign texture needs a DOM canvas.
+const park=part('function Ve(', 'function Iw(')+part('const Ge=$t.park','function lH()')
+  +'function lH(){return new Ct}'+part('const k0=a=>','const k3=Rx');
+const {World,Rider,Session,Tricks,Score,Balance,Manual,dt,Guest,snapshot,op,wW,Hud,dH,v1,vf,Ge}=Function('window','document','navigator','Yi',
+  src+guest+park+';return {World:Xj,Rider:uY,Session,Tricks:lA,Score:_j,Balance:Sj,Manual:Ej,dt:Ae.fixedDt,Guest,snapshot,op,wW,Hud:Ij,dH,v1,vf,Ge}')(
     {},{body:node(),createElement:node},{},rapier);
 const physics=new World();
 physics.addBox(0,-.25,0,85,.25,100);
@@ -45,7 +49,7 @@ function setup({x=0,z=-12,y=0,angle=0,speed=8}={}) {
     p.step(game.inState,0);
     game.stepSkate(dt);
     physics.step();
-    assert([p.feetY,p.skateDir,p.skateSpeed,p.airSpin,p.vel.y].every(Number.isFinite));
+    assert([p.feetY,p.skateDir,p.skateSpeed,p.airSpin,p.vel.y,p.touchGrade,p.touchTime,p.launchGrade].every(Number.isFinite));
     assert(!game.bailed);
   }
   return {game,p,tick};
@@ -158,4 +162,64 @@ for(let i=0;i<60;i++){
 }
 assert(wall.p.skateSpeed>7 && Math.abs(wall.p.skateDir)<.1);
 console.log('Half-second carve at 3 and 12 m/s (deg), wall exit m/s',slow.toFixed(1),fast.toFixed(1),wall.p.skateSpeed.toFixed(2));
+// Spot a held rotation before touchdown without aligning in a single frame.
+for (const [hold,turns] of [[2,2],[8,2],[24,3]]) {
+  const {p,tick}=setup({x:-6,z:-40});
+  for(let i=0;i<100 && !p.landCount;i++) {
+    const spin=p.airSpin;
+    tick({a:i<hold,rb:!p.grounded});
+    assert(Math.abs(p.airSpin-spin)<=13.26*dt);
+  }
+  assert.equal(p.landCount,1);
+  assert(Math.abs(p.airSpin-Math.PI*turns)<.15 && p.cleanLanding);
+}
+// X and A released shortly before contact apply to the next ollie, once.
+{
+  const {p,tick,game}=setup({x:-7,z:-30});
+  let released=false, linked=false;
+  for(let i=0;i<170;i++) {
+    const prepare=p.ollies===1 && p.vel.y<0 && !released;
+    const release=prepare && p.touchTime<.14;
+    tick({a:i<24||prepare&&!release,x:release});
+    released ||= release;
+    linked ||= p.ollies===2 && game.skateTricks.kind==='kickflip';
+  }
+  assert(linked && p.ollies===2 && p.landCount===2);
+}
+dH(physics,true);
+physics.step();
+function runBowls(charge) {
+  const {p,tick,game}=setup({...vf(-7,13.5),y:Ge.floor+v1(-7,13.5),angle:Math.PI+Ge.yaw,speed:7});
+  let air=0, peak=0, trick=false, grade=0, vertical=0;
+  for(let k=0;k<(charge?145:190);k++) {
+    const steer=charge?0:.97*Math.max(0,Math.min(1,(k-104)/12));
+    tick({x:k===59,a:charge && k<59},steer,Math.sqrt(1-steer*steer));
+    if (!p.grounded) {
+      assert(k>50 && k<140 && p.launchGrade>.3 && p.touchTime>0);
+      if (p.touchTime<.15) grade=p.touchGrade;
+      vertical=-p.vel.y;
+      air+=dt;
+      peak=Math.max(peak,p.feetY-Ge.floor);
+      trick ||= game.skateTricks.kind==='impossible';
+    } else if (p.landCount && !charge) {
+      // Land tangent to the opposite bank, then carve the wall. A committed
+      // turn must never be treated as another automatic launch or a spin.
+      assert(grade<-.4 && p.skateSpeed>10 && vertical>7 && p.impact<3.6 && p.airSpin===0);
+    }
+  }
+  assert(trick && p.landCount===1 && p.grounded && p.ollies===Number(charge));
+  return {air,peak};
+}
+const flow=runBowls(false), high=runBowls(true);
+assert(flow.air>.55 && flow.air<.78 && flow.peak>2.05);
+assert(high.air>1.1 && high.air<1.32 && high.peak>4);
+console.log('Bowl transfer in seconds (rolling, charged)',flow.air.toFixed(2),high.air.toFixed(2));
+// A fast oblique line over a shallow seam used to flash one airborne frame,
+// triggering a spurious landing sound and interrupting the push.
+{
+  const {p,tick}=setup({...vf(-6.8,32.8),y:Ge.floor+v1(-6.8,32.8),
+    angle:Math.PI+Ge.yaw+20*Math.PI*2/27,speed:17});
+  for(let i=0;i<17;i++) tick({},0,1);
+  assert(p.grounded && p.landCount===0);
+}
 physics.world.free();

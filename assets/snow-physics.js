@@ -29,6 +29,7 @@ function carve(t, input, stickX, target) {
   const rate=crossed ? 28 : turn ? 20 : 15;
   c.edge+=(turn-c.edge)*(1-Math.exp(-rate*dt));
   c.pump=Math.max(0,c.pump-dt/.26);
+  if (braking || t.ice || t.fall || t.rail>=0) c.rebound=c.exitImpulse=0;
   if (t.rail>=0) {
     c.pump=c.compression=c.pressure=c.launchDrive=0;
     return turn;
@@ -49,10 +50,17 @@ function carve(t, input, stickX, target) {
   else if (crossed || Math.abs(turn)<.18) {
     if (c.compression>.39 && !c.pump) {
       c.pump=c.compression;
-      speed=Math.min(Pt.boost,speed+3.45*c.pump);
+      c.rebound=3.45*c.pump;
     }
     c.compression=0;
   } else c.compression=Math.min(1,c.compression+dt*2.9*c.edge*c.edge);
+  // Return the loaded edge over several frames as the rider changes sides.
+  // On touchdown the knees compress first, then extend through the rollout.
+  const kick=Math.min(c.rebound,dt*22);
+  const exit=Math.min(c.exitImpulse,dt*52*vr((1-t.settle)*4,0,1));
+  c.rebound-=kick;
+  c.exitImpulse-=exit;
+  speed=Math.min(Pt.boost,speed+kick+exit);
   if (!t.fall) {
     const loss=Lt.carveDrag*c.edge*c.edge+Lt.turnLoss*Math.abs(steer)/dt*.24;
     speed-=Math.min(Math.max(0,speed-Pt.brake),dt*loss);
@@ -62,22 +70,75 @@ function carve(t, input, stickX, target) {
   return turn;
 }
 
+// Buffer a charged release on the last few feet of the transition. A flick
+// lasts one frame so store its power too. If we leave the face, pop now.
+function releaseAtLip(run, request, ramp) {
+  const c=run.control;
+  if (run.fall || run.rail>=0) {
+    c.queuedLip=0;
+    return false;
+  }
+  if (!c.queuedLip && request && run.charge>Lt.minLipCharge && run.lipIn<Lt.lipWindow)
+    c.queuedLip=run.charge;
+  if (!c.queuedLip) return request;
+  run.charge=c.queuedLip;
+  if (!ramp && run.lipIn>0 && run.lipIn<Lt.lipWindow) return false;
+  c.queuedLip=0;
+  return true;
+}
+
 function takeoff(run, ramp) {
   const v = run.speed;
   run.approach = 0;
   run.gravity = Pt.gravity;
   if (!ramp && !run.popTimed) return;
-  // Convert forward momentum to loft at the lip. A charged pop on a
-  // high kicker gives more rotation time but less horizontal range.
+  // Project along the takeoff angle. Loft costs more speed on steep lips,
+  // but it must never leave the rider hanging above a high kicker.
   const height = Math.min(1, Math.max(0, run.h / 10));
   const load = Math.sqrt(run.charge) * (.72 + .28 * Number(run.popTimed));
-  const lift = Math.min(1, run.vy / Math.max(1, v));
-  const projection = (ramp ? .11 * lift : .05) + height * (.05 + .47 * load);
+  const lift = run.vy / Math.hypot(run.vy,v);
+  const projection = lift * (.17 + load * (.12 + .06 * height));
   run.approach = v;
   run.speed = Math.max(Math.min(v, Pt.brake), v * (1 - projection));
   // On a boost pad the rider covers more ground. Tighten the arc to leave
   // snow for a clean rollout before the following ramp.
-  run.gravity += 4.7 * vr((v-28)/11,0,1) - 1.3*height;
+  run.gravity += (4.7+3.1*load) * vr((v-28)/11,0,1) - 1.3*height;
+}
+
+// Keep angular momentum when the stick springs back. A grab pulls the
+// board in and increases rotation speed. Pick a single landing stance
+// on release so the target stays stable as the rider slows.
+function rotate(axis, angle, input, rate, tuck, time) {
+  const dt=Ae.fixedDt;
+  if (Math.abs(input)<Lt.neutral || Math.sign(input)!==axis.locked) axis.locked=0;
+  const drive=axis.locked ? 0 : mH(input);
+  if (drive) {
+    axis.engaged=true;
+    axis.velocity=Hu(axis.velocity,drive*axis.top*rate,axis.accel*dt);
+    return angle+axis.velocity*dt;
+  }
+  if (axis.engaged) {
+    axis.engaged=false;
+    // At full speed follow the spin into the next half-turn. A sustained
+    // grab carries it further. Keep time to stop close to the snow.
+    const carry=axis.arc===180 ? .34*tuck : 0;
+    const strength=vr(Math.abs(axis.velocity)/axis.top,0,1);
+    const lead=Math.min(time*.64,axis.arc/axis.top*(.5+carry)*strength*strength);
+    axis.target=Nh(angle+axis.velocity*lead,axis.arc);
+    if (Math.abs(axis.target-angle)>axis.stop*time*.9)
+      axis.target=Nh(angle,axis.arc);
+  }
+  const distance=axis.target-angle;
+  const remaining=Math.max(dt,time-Lt.catchLead);
+  const coast=Math.max(.56*axis.top,Math.abs(axis.velocity)*.969,Math.abs(distance)*1.24/remaining);
+  const stop=Math.sqrt(axis.accel*Math.abs(distance));
+  const goal=Math.sign(distance)*Math.min(axis.stop,coast,stop);
+  axis.velocity=Hu(axis.velocity,goal,axis.accel*dt*(distance*axis.velocity<0 ? 2 : 1));
+  if (Math.abs(distance)<.01 || distance*axis.velocity>0 && Math.abs(distance)<=Math.abs(axis.velocity)*dt) {
+    axis.velocity=0;
+    return axis.target;
+  }
+  return angle+axis.velocity*dt;
 }
 
 // Keep the left stick for line corrections all the way through a jump.
@@ -85,9 +146,15 @@ function takeoff(run, ramp) {
 function airGuide(run, input, spin, flip) {
   const c=run.control;
   if (Math.abs(flip)<Lt.neutral) c.blockFlick=false;
-  run.spin=c.yaw.step(run.spin,spin);
-  run.flip=c.pitch.step(run.flip,c.blockFlick ? 0 : -flip);
+  const tuck=run.grab ? vr(run.held/.24,0,1) : 0;
+  const combined=Math.hypot(mH(spin),c.blockFlick ? 0 : mH(flip));
+  const rate=(1+.2*tuck)/Math.max(1,combined*.81);
+  run.spin=snowRotate(c.yaw,run.spin,spin,rate,tuck,run.landingIn);
+  run.flip=snowRotate(c.pitch,run.flip,c.blockFlick ? 0 : -flip,rate,tuck,run.landingIn);
   const steer=gH(input.moveX);
+  // Set the edge for the first turn before the base contacts snow.
+  const plant=vr(1-run.landingIn/.28,0,1);
+  c.edge+=(steer*plant-c.edge)*(1-Math.exp(-17*Ae.fixedDt));
   if (!steer) return;
   const lateral=run.vx-run.carry;
   const correction=steer*lateral<0 ? 1.55 : 1;
@@ -95,23 +162,30 @@ function airGuide(run, input, spin, flip) {
   run.vx+=Ae.fixedDt * steer * Lt.airGuide * correction * room;
 }
 
-function touchdown(run, error, perfect) {
+function touchdown(run, error, perfect, rise) {
   const slip = Math.min(1, Math.abs(run.vx) / Math.max(1, run.speed));
   const offAxis = Math.max(0, (error - Lt.landingClean) / (Pt.flipGrace - Lt.landingClean));
   const loss = .13 * offAxis + slip * slip * .09 + .035 * run.impact * offAxis;
   run.vx *= 1 - Math.min(.38, slip * .28 + offAxis * .15);
-  // Redirect part of the descent onto the downhill line. Don't reward hopping on flat snow.
-  let speed = run.speed;
+  // Project velocity onto the landing slope, keeping the rest for the
+  // rollout. A rising face absorbs more speed than a downhill landing.
+  let exit=0;
   if (run.approach) {
-    const downhill = Math.max(0, -run.contactVy + Pt.slope * run.speed);
-    speed = Math.max(speed, Math.min(run.approach + 8.5, Math.hypot(speed, .91 * downhill)));
+    const grade=vr(Pt.slope-rise/Math.max(1,run.speed),-.55,.65);
+    const fallSpeed=Math.max(0,-run.contactVy+Pt.slope*run.speed);
+    const along=(run.speed+fallSpeed*grade)/(1+grade*grade);
+    exit=vr(along-run.speed+.52*(run.approach-run.speed),-5,10);
     run.landedAt = run.time;
   }
-  run.speed = Math.min(Pt.boost, speed * (1 - loss) + (perfect ? 1.65 : 0));
+  run.speed=Math.max(Pt.brake,(run.speed+Math.min(0,exit))*(1-loss));
+  run.control.exitImpulse=Math.max(0,exit)*(1-loss)+(perfect && run.approach ? 1.65 : 0);
 }
 
-function pathSpeed(run) {
-  const vertical = run.air ? run.vy - Pt.slope * run.speed : 0;
+function pathSpeed(run, dial=false) {
+  // Let the speedometer settle with the knees as the descent is absorbed.
+  // The actual vertical velocity still reaches zero on the contact tick.
+  const vertical = run.air ? run.vy - Pt.slope * run.speed :
+    dial && run.settle>0 ? (run.contactVy-Pt.slope*run.speed)*run.settle**2 : 0;
   return Math.hypot(run.speed, run.vx, vertical);
 }
 
@@ -144,16 +218,24 @@ export function improveSnow(source) {
   const air=source.indexOf('(Math.abs(e.moveX)<Lt.neutral||Math.sign(e.moveX)!==this.skipX)');
   const unwind=source.indexOf('this.coil*=1-Lt.edgeIn*Es',air);
   if (air<0 || unwind<=air || unwind-air>800) throw Error('Snowboard air input version mismatch');
+  const axis=source.indexOf('step(t,e){(Math.abs(e)<Lt.neutral||Math.sign(e)!==this.locked)');
+  const controls=source.indexOf('}class bH{',axis);
+  if (axis<0 || controls<=axis || controls-axis>950) throw Error('Snowboard rotation version mismatch');
   const edits = [
     ['class h2{', 'const snowGlide='+glide.toString()+',snowTakeoff='+takeoff.toString()+
+     ',snowReleaseAtLip='+releaseAtLip.toString()+',snowRotate='+rotate.toString()+
      ',snowTouchdown='+touchdown.toString()+',snowPathSpeed='+pathSpeed.toString()+
      ',snowRailLine='+railLine.toString()+',snowCarve='+carve.toString()+',snowAirGuide='+airGuide.toString()+
      ';class h2{gravity=Pt.gravity;approach=0;contactVy=0;landedAt=-10;railEntry=0;railIntent=false;'],
-    ['class bH{yaw=', 'class bH{compression=0;pump=0;launchDrive=0;yaw='],
+    [source.slice(axis,controls),''],
+    ['class bH{yaw=', 'class bH{compression=0;pump=0;rebound=0;exitImpulse=0;queuedLip=0;launchDrive=0;yaw='],
     [source.slice(ground,flick),'ground(t,e,s,i,n,target){const r=snowCarve(t,e,s,target);'],
     ['this.speed=Hu(this.speed,l,(this.speed<l?Pt.accel:this.fall?Lt.slideDrag:r?Lt.brakeDrag:Pt.drag)*$e),h=this.control.ground(this,t,e,s,!this.waitRelease&&!this.fall&&this.rail<0)',
      'h=this.control.ground(this,t,e,s,!this.waitRelease&&!this.fall&&this.rail<0,l)'],
-    ['this.airPress=this.buffered=this.load=this.flick=0','this.compression=this.pump=this.launchDrive=this.airPress=this.buffered=this.load=this.flick=0'],
+    ['this.airPress=this.buffered=this.load=this.flick=0','this.queuedLip=this.exitImpulse=this.rebound=this.compression=this.pump=this.launchDrive=this.airPress=this.buffered=this.load=this.flick=0'],
+    ['this.yaw.velocity=this.coil*Lt.windSpin','this.yaw.engaged=true,this.yaw.velocity=this.coil*Lt.windSpin'],
+    ['this.rightAir=Math.abs(this.coil)>Lt.trickGate', 'this.rightAir=Math.abs(this.coil)>Lt.trickGate||t.popTimed&&Math.abs(s)>Lt.trickGate'],
+    ['this.edge*=1-Lt.edgeOut*Es,this.pressure*=1-Lt.edgeOut*Es','this.pressure*=1-Lt.edgeOut*Es'],
     ['rightAir=!1;skipX=0;skipY=0;', 'rightAir=!1;'],
     ['this.skipX=Math.abs(e.moveX)>Lt.neutral?Math.sign(e.moveX):0,this.skipY=Math.abs(e.moveY)>Lt.neutral?Math.sign(e.moveY):0,',''],
     [source.slice(air,unwind),'snowAirGuide(t,e,s,i),'],
@@ -170,13 +252,14 @@ export function improveSnow(source) {
     ['gravity:19,charge:.55,pop:7,autoPop:2,spin:335,flip:268','gravity:15.5,charge:.40,pop:7.8,autoPop:2.2,spin:472,flip:362'],
     ['airTimeMax:4,windSpin:245','airTimeMax:5.25,windSpin:365'],
     ['spinIn:2440,flipIn:1840,catchLead:.07,spinCatch:465,flipCatch:485,airGuide:6.5,maxDrift:10',
-     'spinIn:3890,flipIn:2760,catchLead:.069,spinCatch:545,flipCatch:528,airGuide:10.5,maxDrift:13'],
+     'spinIn:3890,flipIn:2760,catchLead:.085,spinCatch:545,flipCatch:528,airGuide:10.5,maxDrift:13'],
+    ['const p=!m&&g<-22*$e;', 'h=snowReleaseAtLip(this,h,m);const p=!m&&g<-22*$e;'],
     ['this.charge=0,this.used=this.grabPoints', 'snowTakeoff(this,m),this.charge=0,this.used=this.grabPoints'],
     ['this.landingIn=0,this.h=t,this.vy=0','this.landingIn=0,this.h=t,this.contactVy=this.vy,this.vy=0'],
-    ['i>Lt.landingGood&&(this.speed*=Lt.hardLoss)','snowTouchdown(this,i,o)'],
+    ['i>Lt.landingGood&&(this.speed*=Lt.hardLoss)','snowTouchdown(this,i,o,e)'],
     ['this.cork=0,this.popTimed=!1,this.lipIn=1/0','this.gravity=Pt.gravity,this.approach=0,this.cork=0,this.popTimed=!1,this.lipIn=1/0'],
     ['xi("sn-speed",String(l||t.done?0:Math.round(t.speed*3.6)))',
-     'xi("sn-speed",String(l||t.done?0:Math.round(snowPathSpeed(t)*3.6)))'],
+     'xi("sn-speed",String(l||t.done?0:Math.round(snowPathSpeed(t,true)*3.6)))'],
     ['this.control.air(this,t,e,s,!this.waitRelease),this.tricks(t)',
      'this.control.air(this,t,e,s,!this.waitRelease),this.railIntent=snowRailLine(this,t),this.tricks(t)'],
     ['const e=t.btn,s=AH(e,this.railRelease)','const e=t.btn,s=this.railIntent?0:AH(e,this.railRelease)'],

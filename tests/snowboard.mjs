@@ -14,8 +14,10 @@ const {Run,Race,course,rules,pathSpeed} = Function('window','document','navigato
   physics+';return {Run:h2,Race:eh,course:Pt,rules:is,pathSpeed:snowPathSpeed}')({}, {}, {}, {});
 function tick(run, opts={}, rightX=0, rightY=0) {
   run.step({moveX:0,moveY:0,jump:false,btn:{},...opts}, rightX, rightY);
-  for (const key of ['speed','s','x','h','vy','landingIn','flip','spin'])
+  for (const key of ['speed','s','x','h','vx','vy','landingIn','flip','spin'])
     assert(Number.isFinite(run[key]), key);
+  for (const key of ['rebound','exitImpulse','queuedLip'])
+    assert(Number.isFinite(run.control[key]) && run.control[key]>=0, key);
 }
 // Exercise the real race countdown and launch, not just practice starts.
 const opening=new Race();
@@ -43,9 +45,16 @@ assert(quarter>3 && quarter<3.6 && ice.x+13<quarter*.5);
 assert(turn.speed<straight.speed*.72 && pathSpeed(turn)<=pathSpeed(straight));
 const enter=pathSpeed(turn);
 tick(turn,{moveX:-1});
-assert(turn.control.pump>.4 && pathSpeed(turn)>enter+1);
+assert(turn.control.pump>.4 && pathSpeed(turn)>enter && pathSpeed(turn)<enter+.5);
 assert(turn.vx>0 && turn.vx<Math.abs(mirror.vx));
-for(let k=0;k<12;k++)tick(turn,{moveX:-1});
+let fastest=pathSpeed(turn);
+for(let k=0;k<12;k++){
+  const prev=pathSpeed(turn);
+  tick(turn,{moveX:-1});
+  assert(pathSpeed(turn)<prev+.5);
+  fastest=Math.max(fastest,pathSpeed(turn));
+}
+assert(fastest>enter+1.3 && fastest<enter+1.9 && turn.control.rebound===0);
 assert(turn.vx<-10);
 const tapping=coast();
 for(let k=0;k<60;k++) {
@@ -55,15 +64,25 @@ for(let k=0;k<60;k++) {
 }
 assert(Math.abs(pathSpeed(brake)-5)<.01 && brake.control.skid>.98);
 
-// Load the tail, spin, release and catch a half turn without a crash.
-const spin=coast();
-for(let k=0;k<24;k++)tick(spin,{jump:true});
-tick(spin);
-assert(spin.air);
-for(let k=0;k<30;k++)tick(spin,{},1);
-assert(spin.spin>205 && spin.spin<218);
-for(let k=0;k<75 && spin.air;k++)tick(spin);
-assert(spin.switchFoot && spin.event==='land' && spin.score>=180);
+// Releasing just before 180 catches switch. Once past 180, keep going
+// instead of spinning backwards. Both directions must behave the same.
+for (const sign of [-1,1]) for(const duration of [24,30]){
+  const spin=coast();
+  for(let k=0;k<24;k++)tick(spin,{jump:true});
+  tick(spin);
+  assert(spin.air);
+  for(let k=0;k<duration;k++)tick(spin,{},sign);
+  const release=spin.spin*sign;
+  assert(duration===24 ? release>155 && release<170 : release>205 && release<218);
+  for(let k=0;k<75 && spin.air;k++) {
+    const before=spin.spin;
+    tick(spin);
+    if(spin.air) assert((spin.spin-before)*sign>=0);
+  }
+  assert.equal(spin.switchFoot,duration===24);
+  assert.equal(spin.score,duration===24 ? 180 : 360);
+  assert(spin.event==='land' && spin.control.exitImpulse===0);
+}
 // The air controls are independent. Changing a racing line cannot start a
 // trick, and cutting across the slope doesn't prevent a deliberate flip.
 for (const withFlip of [false,true]) {
@@ -80,15 +99,20 @@ for (const withFlip of [false,true]) {
 }
 console.log('First second (km/h), first lip (s), 250ms turn (m)',
   ...[firstSpeed,opening.time,quarter].map(v=>v.toFixed(2)));
-function jump(i, holdFrames) {
+function jump(i, holdFrames, early=1) {
   const run = new Run(false,i);
   run.ready = false;
-  let flight = false, min = Infinity, max = 0, target;
+  let flight = false, min = Infinity, max = 0, target, lip, timed;
   for (let frame=0; frame<540; frame++) {
     const until = (course.ramps[i][0] - run.s) / run.speed * 60;
-    tick(run,{jump:until > 1 && until <= 1+holdFrames});
+    tick(run,{jump:until > early && until <= early+holdFrames});
     if (run.air) {
-      if (!flight) target = run.touchS;
+      if (!flight) {
+        target=run.touchS;
+        lip=run.s;
+        timed=run.popTimed;
+        assert.equal(run.control.queuedLip,0);
+      }
       flight = true;
       const speed = pathSpeed(run)*3.6;
       min = Math.min(min,speed);
@@ -96,17 +120,64 @@ function jump(i, holdFrames) {
     } else if (flight) {
       assert.equal(run.event,'land');
       assert(Math.abs(run.s-target)<.01, 'Practice marker missed landing');
-      return {time:run.airTime,min,max,ring:run.ring};
+      return {time:run.airTime,min,max,ring:run.ring,lip,timed,run};
     }
   }
   assert.fail('Failed to land ramp '+i);
 }
 for (const i of course.ramps.keys()) {
-  const free = jump(i,0), pop = jump(i,45);
+  const free = jump(i,0), pop = jump(i,45), buffered = jump(i,45,6);
   assert(pop.time > free.time);
+  assert(pop.timed && buffered.timed && !free.timed);
+  assert.equal(buffered.lip,pop.lip);
+  assert.equal(buffered.time,pop.time);
+  assert(pop.lip>=course.ramps[i][0] && pop.lip-course.ramps[i][0]<.5);
+}
+const early=jump(0,45,13);
+assert(!early.timed && early.lip<course.ramps[0][0]-4);
+// A single down-up gesture before the lip must survive buffering and
+// must not fire a flip when the right stick remains forward.
+const flick=new Run(false,0);
+flick.ready=false;
+for(let k=0;k<200 && !flick.air;k++) {
+  const until=(course.ramps[0][0]-flick.s)*60/flick.speed;
+  tick(flick,{},0,until>10 ? 0 : until>5 ? 1 : -1);
+}
+assert(flick.air && flick.popTimed && flick.h===course.ramps[0][3]);
+for(let k=0;k<24;k++) tick(flick,{},0,-1);
+assert.equal(flick.flip,0);
+// The same diagonal stick movement with a held grab has a smaller
+// moment of inertia. It carries an extra half turn after release.
+for (const grab of [false,true]) {
+  const combo=new Run(false,0);
+  combo.ready=false;
+  for(let k=0;k<200 && !combo.air;k++)
+    tick(combo,{jump:(course.ramps[0][0]-combo.s)*60/combo.speed>2});
+  let peak=0;
+  for(let k=0;k<360 && combo.air;k++) {
+    tick(combo,{btn:{lb:grab && k>=11 && k<84}},k<60 ? 1 : 0,k<51 ? -1 : 0);
+    peak=Math.max(peak,combo.control.yaw.velocity);
+  }
+  assert(combo.event==='land' && combo.landing==='PERFEKT');
+  assert(combo.label.includes(grab ? '720° FRONTFLIP' : '540° FRONTFLIP'));
+  assert(grab ? peak>course.spin*1.15 : peak<=course.spin);
 }
 const big = jump(17,45);
-assert(Math.abs(big.time-4.2)<.1 && big.min<42 && big.max>110);
+assert(Math.abs(big.time-4.2)<.1 && big.min>65 && big.max>110);
+assert(big.run.s-big.lip>80 && big.run.s-big.lip<90);
+// A clean landing recovers the descent over the next quarter second.
+const runout=big.run, entry=runout.speed;
+assert(Math.abs(entry*3.6-big.min)<1 && runout.control.exitImpulse>8);
+assert(runout.vy===0 && Math.abs(pathSpeed(runout,true)*3.6-big.max)<2);
+for(let k=0;k<15;k++) {
+  const prev=runout.speed;
+  tick(runout);
+  assert(Math.abs(runout.speed-prev)<1);
+}
+assert(runout.speed>entry+9 && runout.control.exitImpulse===0);
+const stop=jump(17,45).run;
+tick(stop,{moveY:-1});
+assert(stop.speed<entry && stop.control.exitImpulse===0);
 for (const [s,x] of course.rings) {
   const i = course.ramps.findIndex(([lip,lane])=>lane===x && lip<s && s-lip<30);
   assert([0,3,6,9,15].some(hold=>jump(i,hold).ring), 'Ring unreachable at '+s);
