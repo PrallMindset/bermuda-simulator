@@ -239,7 +239,7 @@ function createMotion() {
     pose.slideYaw = pose.slide*$t.handling.slideYaw;
     pose.railYaw = pose.settle * pose.rail;
     pose.edge += turn * damp(active ? 20 : 13,dt);
-    pose.tilt = pose.lean + .174*pose.edge - .072*pose.drift + .105*turn
+    pose.tilt = .68*pose.lean + .096*pose.edge - .047*pose.drift + .066*turn
       + .105*pose.rail*pose.counter*side + .64*pose.crossSlope*pose.wall*side;
     pose.bankLag = (pose.bankLag || 0) + (pose.lean - (pose.bankLag || 0)) * damp(8, dt);
     const carve = Math.abs(pose.edge);
@@ -270,6 +270,9 @@ function createMotion() {
     const load = pose.load;
     const pump = pose.press * free;
     const kick = push * pose.step.weight;
+    // Set the heel behind the centre of mass before toe-off. If a
+    // charge cancels the stroke, fade the hinge with the leg blend.
+    const drive = push * pose.step.hinge;
     const sweep = push * pose.step.swing;
     const pulse = pose.pulse*free;
     const carve = steer*free;
@@ -279,20 +282,22 @@ function createMotion() {
     const relief = pose.transfer*free;
     const sway = glide*pose.sway;
     const extend = pose.extend;
-    pose.drop = $t.crouchDrop * ($t.stance + (1-$t.stance)*low)
-      + .101*push + .126*kick + .118*glide + .083*pump + .03*slide
-      + .128*pulse + .023*sway - .044*relief + .061*pose.rail + .038*manual
-      + .142*load + .251*pose.absorb - .043*pose.rebound
+    // Ride high enough to keep extension in reserve for the next kick.
+    // Let the pelvis travel down only as the legs accept actual load.
+    pose.drop = .069 + .244*low
+      + .096*push + .084*kick + .056*drive + .078*glide + .054*pump + .024*slide
+      + .075*pulse + .011*sway - .032*relief + .061*pose.rail + .038*manual
+      + .086*load + .165*pose.absorb - .037*pose.rebound
       + .119*fold + .091*grab - .047*pose.snap
       + .038*pose.catch + .064*Math.abs(pose.slope)*free;
-    pose.drop = Math.max(.105,Math.min(.559,pose.drop));
+    pose.drop = Math.max(.054,Math.min(.49,pose.drop));
     // The wheel contact follows a ballistic arc. Keep the pelvis on a
     // separate, much smaller arc so lifting the board during a flick
     // cannot launch the whole rider a second time.
     pose.hipLift = Fk(pose)*.5;
     if (pose.air) {
       const uncoil = An(.002,.154,pose.airTime);
-      const lift = .214 + .067*pose.fold + .021*pose.catch + .042*pose.extend
+      const lift = .167 + .068*pose.fold + .016*pose.catch + .035*pose.extend
         - .018*pose.snap - .011*pose.flick;
       const travel = (pose.launchDrop ?? .323)*(1-uncoil) + lift*uncoil;
       pose.drop += (travel-pose.drop)*(1-grab);
@@ -301,38 +306,38 @@ function createMotion() {
       // Continue down through contact. Change back to the rolling
       // stance only once the legs have absorbed the landing.
       const meet = An(.117,.267,pose.impactAge);
-      const dip = Math.min(.559,.256+.346*pose.absorb);
+      const dip = Math.min(.48,.202+.349*pose.absorb);
       pose.drop += (dip - pose.drop)*(1-meet);
     }
     if (!pose.air) pose.launchDrop = pose.drop;
-    pose.along = (-.177*back + .15*front + .117*push + .034*sweep
-      + .048*glide + .026*sway + .047*carve - .11*brake - .053*slide + .061*pulse
-      - .068*load + .101*pose.absorb - .068*check
+    pose.along = (-.177*back + .15*front + .117*push + .034*sweep - .047*drive
+      + .019*glide + .013*sway + .023*carve - .11*brake - .053*slide + .061*pulse
+      - .017*load + .046*pose.absorb - .068*check
       + .019*pose.snap + .027*extend + .04*fold - .046*pose.pitch*(1-pose.wall))*sign
       - .034*crouch + grab*(style?.shift ?? 0);
-    pose.across = -.065 - .112*low + .092*push - .048*glide - .057*fold
+    pose.across = -.052 - .17*low + .064*push - .032*glide - .033*fold
       - .096*grab
-      + .031*turn + .126*(pose.bankLag-pose.lean) + .073*pose.rail*balance*sign
+      - .036*turn + .078*(pose.bankLag-pose.lean) + .073*pose.rail*balance*sign
       - .037*load - .039*pulse + .039*pose.drift;
-    pose.hipYaw = (.17 + .935*push + .043*sweep + .203*glide + .08*trick + .095*scoop
-      - .135*fold + .064*pose.rail - .145*load - .138*pose.absorb)*sign
+    pose.hipYaw = (.22 + .816*push + .059*sweep + .073*glide + .08*trick + .095*scoop
+      - .068*fold + .064*pose.rail - .08*load - .072*pose.absorb)*sign
       + .073*pose.recoil - .158*pose.slide - .112*turn - .103*pose.railYaw + .108*pose.drift;
-    pose.hipRoll = -sign*(.022*pose.drive + .12*glide + .089*pump + .135*push + .055*kick
-      + .103*pulse - .075*relief + .068*check
-      + .225*load + .095*pose.rail + .115*fold + .21*pose.absorb
+    pose.hipRoll = -sign*(.005*pose.drive + .042*glide + .041*pump + .044*push + .026*kick
+      + .04*pulse - .023*relief + .068*check
+      + .084*load + .057*pose.rail + .066*fold + .089*pose.absorb
       + .086*pose.snap - .223*brake - .1*slide) + .18*pose.pitch*sign*(1-pose.wall)
       + .11*pose.tweakPitch*sign;
-    pose.hipBend = .181*load + .084*glide + .064*pose.rail
-      + .11*pose.absorb + .09*grab + .094*push + .108*pump + .106*pulse;
-    pose.sideBend = grab*(style?.bend ?? 0)*(.74+.24*pose.float) - sign*(.163*pose.absorb + .13*fold - .11*pose.snap
+    pose.hipBend = .236*load + .073*glide + .08*pose.rail
+      + .143*pose.absorb + .09*grab + .119*push + .136*drive + .055*pump + .036*pulse + .19*Math.max(0,-turn)*free;
+    pose.sideBend = grab*(style?.bend ?? 0)*(.74+.24*pose.float) - sign*(.061*pose.absorb + .052*fold - .076*pose.snap
       + .104*kick + .068*pulse - .116*check) + .104*pose.rail*balance;
-    pose.bend = .26 + .092*pose.drive + .53*crouch + .105*load
-      + .234*glide + .252*push + .081*kick + .50*fold - .07*extend + .362*pose.absorb
+    pose.bend = .139 + .058*pose.drive + .44*crouch + .131*load
+      + .131*glide + .252*push + .063*kick + .052*drive + .43*fold - .042*extend + .322*pose.absorb
       - .13*pose.rebound - .04*pose.rail - .17*pose.snap + .11*pose.catch
       + (.515+.108*pose.float)*grab - .36*back + .26*front - .205*slide + .124*pump - .137*brake
       + .142*pulse - .09*relief - .07*check - .107*pose.wall;
-    pose.twist = (.415 + .074*crouch + .089*glide - .211*push
-      - .22*sweep + .083*sway - .36*trick + .21*pose.pop
+    pose.twist = (.419 + .074*crouch + .064*glide - .227*push
+      - .14*sweep + .046*sway - .239*trick + .104*pose.pop
       + .097*extend - .11*pose.rail - .176*load)*sign
       - .566*pose.slide - .255*turn - .328*pose.bankLag - .21*balance
       + .277*pose.drift - .48*pose.railYaw - .247*pose.recoil
@@ -348,7 +353,7 @@ function createMotion() {
     return Math.max(0, 1-(rider.pushT+pose.poseLag)/(rider.pushDuration || $t.pushTime));
   }
   function skateStride(pose, rider, dt, speed, active) {
-    const s = pose.step ??= {phase:-1, mix:0, heel:0, swing:0, weight:0, lift:0};
+    const s = pose.step ??= {phase:-1, mix:0, heel:0, swing:0, weight:0, lift:0, hinge:0};
     const phase = active ? -1 : pose.push;
     const side = pose.fakie ? -1 : 1;
     const plant = rider?.pushPlant ?? $t.push.plant, release = rider?.pushRelease ?? .64;
@@ -391,6 +396,7 @@ function createMotion() {
       s.anchor = s.next = s.decided = false;
     }
     s.phase = phase;
+    s.hinge = An(plant-.083,release+.02,phase) * (1-An(release+.18,.99,phase));
     const before = Math.min(1,phase/plant);
     const contact = Math.min(1,Math.max(0,(phase-plant)/(release-plant)));
     const after = Math.max(0,(phase-release)/(1-release));
@@ -431,7 +437,7 @@ function createMotion() {
     const arch = Math.sin(Math.PI*after);
     const strideSpeed = Math.min(1,(startSpeed+impulse)/11);
     const pace = (startSpeed+impulse)*duration*(1-release);
-    const extension = .192*damp(pace/.192,after)*(1-An(.38,.93,after));
+    const extension = .143*damp(pace/.143,after)*(1-An(.38,.93,after));
     const shift = (1-reach)*s.join;
     s.mix = (s.join + (1-s.join)*An(0,.84,before))*(1-recover);
     s.x = x + duration*plant*startSpeed*before**2*(1-before) - extension
@@ -508,9 +514,49 @@ function createMotion() {
     const lead = side*leg;
     const pull = lead>0 ? pose.snap : pose.fold;
     const air = (1-pose.reach)*(.46*pose.flick+.31*pull+.31*pose.fold);
-    const regular = leg>0 ? .38 : .32;
-    pole[0] = Math.sin(yaw) + leg*(regular*(1-pose.step.mix) + .104*air);
+    // Knees track the turned-out front boot and the almost square rear
+    // boot. Keep the rear knee tucked under the ribs through the catch.
+    const tuck = Math.min(1,air+.4*pose.load+.35*pose.absorb);
+    const flare = .229-.212*tuck;
+    const planted = pose.step.mix;
+    const aim = .271*pose.bodySide + leg*flare - .074*pose.edge;
+    pole[0] = aim + (Math.sin(yaw)-aim)*planted;
     pole[1] = .15 + 1.9*pose.reach + .32*pose.press + .69*Math.abs(pose.grade) + .33*air;
+  }
+  // Solve the gaze in deck coordinates. Relative head angles alone would
+  // carry the full chest roll into the face when the shoulders turn.
+  function skateGaze(rig, pose, basis, dt) {
+    const {head, neck} = rig.bones;
+    if (!head?.parent || !rig.headRest) return;
+    const boardCheck = Math.max(.74*pose.load,pose.fold,.87*pose.flick);
+    const yaw = (1.45-.37*boardCheck)*pose.lookSide - .268*pose.edge - .36*pose.wind
+      - .78*pose.railYaw - .69*pose.slideYaw + .19*pose.drift;
+    const spot = .116 + .095*pose.drive + .168*pose.load + .106*pose.absorb
+      + .346*pose.fold + .21*pose.flick + .112*pose.reach + .095*pose.spot;
+    if (!rig.handInit || rig.focus == null) {
+      rig.focus = spot;
+      rig.gazeYaw = yaw;
+    }
+    rig.focus += (spot-rig.focus)*damp(18,dt);
+    rig.gazeYaw += (yaw-rig.gazeYaw)*damp(23,dt);
+    const target = rig.gaze.copy(basis)
+      .multiply(gf.setFromAxisAngle(f1,-.72*pose.tilt*(1-pose.wall)))
+      .multiply(gf.setFromAxisAngle(Dh,rig.gazeYaw))
+      .multiply(gf.setFromAxisAngle(f1,rig.focus))
+      .multiply(rig.headRest);
+    const delta = target.multiply(head.getWorldQuaternion(zh).invert());
+    // Bound cervical twist on a stall, split it across the neck and head.
+    const limit = Math.min(1,1.56/Math.max(.001,delta.angleTo(rig.zero)));
+    if (neck?.parent) {
+      neck.parent.getWorldQuaternion(zh);
+      neck.quaternion.premultiply(gf.identity().slerp(delta,.42*limit)
+        .multiply(zh).premultiply(zh.invert()));
+      neck.updateWorldMatrix(false,true);
+    }
+    head.parent.getWorldQuaternion(zh);
+    head.quaternion.premultiply(gf.identity().slerp(delta,(neck?.parent ? .58 : 1)*limit)
+      .multiply(zh).premultiply(zh.invert()));
+    head.updateWorldMatrix(false,true);
   }
   function skateHand(hand, pose, side, sign, airborne, push, grabbing) {
     const lead = side * sign;
@@ -543,21 +589,39 @@ function createMotion() {
       + pose.rail * (.725 - .126*lead) - sign * pose.counter * .56
       + .22 * pose.rebound - .195 * pose.absorb * lead + .243 * lead * sweep + .128*lead*pose.railYaw;
     hand.z -= .14 * wings + .21 * pose.rail + .38*lead*pose.absorb - .37*sign*pose.wind;
+    // Shoulders swing against the pushing leg, but the elbows stay
+    // soft. Keep the relaxed arm inside its reach sphere at cruising
+    // speed. An overextended target forces a perfectly rigid elbow.
+    const loose = (1-pose.rail) * (1-Math.min(1,Math.abs(pose.manual)+slide))
+      * (1-Math.min(1,pose.load+pose.absorb+airborne+pose.reach));
+    if (loose) {
+      const along = .184 + .045*lead + .151*pose.drive + .218*curve
+        + .074*sign*handoff + .047*push;
+      const forward = .126 + .093*lead*rider - .05*lead*curve
+        + .78*lead*sweep + .091*handoff - .084*push;
+      const drop = -.912 + .04*pose.drive + .14*curve
+        - .238*sign*pose.edge + .246*lead*sweep + .166*push + .081*lead*handoff;
+      ha.set(sign*along,drop,forward).setLength(.932-.038*curve-.053*push-.009*lead);
+      hand.lerp(ha,loose);
+    }
     // Throw the leading arm up with the front knee, reverse the sweep
     // through the apex and open both arms for the catch. Spins pull the
     // elbows closer to the ribs. The free arm counters a grab separately.
-    const cast = An(0,.075,pose.airTime)*(1-pose.reach);
+    const cast = An(0,.108,pose.airTime)*(1-pose.reach);
     if (cast) {
       const snap = pose.snap, peak = pose.float, spot = pose.spot;
       const turn = pose.wind;
       const style = pose.flip===6 ? -.26 : pose.flip===2 || pose.flip===5 ? -.12 : .12;
       const span = .72 + .164*spot + .142*snap - .23*Math.abs(turn);
-      const level = -.23 + .117*peak + .264*pose.catch - .14*spot
+      const level = -.24 + .154*peak + .173*pose.catch - .14*spot
         + lead*(.65*snap-.384*peak+.135*spot+style*pose.flick) - .286*sign*turn;
       const sweep = -.093 + lead*(.341*snap-.253*peak+.29*spot)
         + .328*sign*turn - .152*lead*pose.scoop + .252*sign*pose.recoil;
       hand.lerp(ha.set(sign*span,level,sweep),cast);
     }
+    // Keep a little elbow flex even when counterbalancing a pop. The
+    // reaching hand is solved against the actual grip after this pass.
+    if (!grabbing && hand.lengthSq() > .949) hand.setLength(.974);
     const style = grips[pose.gripId];
     if (pose.reach && style && !grabbing) {
       const span = .86+.16*pose.float-.12*pose.spot;
@@ -658,7 +722,7 @@ function createMotion() {
     pose.reach = Math.max(0, Math.min(1,
       pose.reach + (grip ? dt / ve.grabIn : -dt / ve.grabOut)));
   }
-  return { skatePose, skateBody, pushFoot, pushPhase, flipArc, flickFeet, slideFeet, skateKnee, skateHand, measurePalm, gripPoint, gripHand, fitStance, snowStyle, play, tick, state, cadence, heading, remember, guest, damp };
+  return { skateGaze, skatePose, skateBody, pushFoot, pushPhase, flipArc, flickFeet, slideFeet, skateKnee, skateHand, measurePalm, gripPoint, gripHand, fitStance, snowStyle, play, tick, state, cadence, heading, remember, guest, damp };
 }
 
 export function improveMotion(source) {
@@ -703,9 +767,9 @@ export function improveMotion(source) {
     ['const L=.28+.54*e.crouch+.1*u+g*(.3*e.tuck-.08)+.3*A-.5*m+.25*p-.15*b,G=(.39+.1*e.crouch-.24*u-.21*x)*r-.35*e.slide',
       'const L=e.bend,G=e.twist'],
     ['V>0&&this.rot(et[V],Dh,gn,this.twist/(et.length-1))','this.rot(et[V],TW,gn,e.sideBend/et.length),V>0&&this.rot(et[V],Dh,gn,this.twist/(et.length-1))'],
-    ['const it=1.3*r-this.twist-P,gt=-this.bend*.7+.12', 'const it=1.37*e.lookSide-this.twist-P-.32*e.edge-.41*e.wind-.78*e.railYaw-.66*e.slideYaw+.23*e.drift,gt=-this.bend*.78+.11-.16*e.hipBend'],
-    ['this.rot(o.neck,f1,gn,gt*.4)', 'this.rot(o.neck,f1,gn,gt*.4),this.rot(o.neck,TW,gn,-.18*e.sideBend)'],
-    ['this.rot(o.head,f1,gn,gt*.6)', 'this.rot(o.head,f1,gn,gt*.6),this.rot(o.head,TW,gn,-.32*e.sideBend)'],
+    ['this.ankle=Math.max(.04,Math.min(.18,V))','this.ankle=Math.max(.04,Math.min(.18,V));if(o.head){this.headRest=new ct().copy(zh).multiply(o.head.getWorldQuaternion(gf));this.gaze=new ct();this.zero=new ct()}'],
+    ['const it=1.3*r-this.twist-P,gt=-this.bend*.7+.12;o.neck&&(this.rot(o.neck,Dh,gn,it*.4),this.rot(o.neck,f1,gn,gt*.4)),o.head&&(this.rot(o.head,Dh,gn,it*.6),this.rot(o.head,f1,gn,gt*.6)),',
+      'BermudaMotion.skateGaze(this,e,gn,s);'],
     ['xt||c<0?0:.62*An(.5,.71,c)*(1-An(.73,1,c))','xt?0:u*e.step.heel'],
     ['o=i*i*(3-2*i),r=o+(e.roll?.075*Math.sin(o*Math.PI):0)','o=BermudaMotion.flipArc(i),r=o+(e.roll?.057*Math.sin(o*Math.PI):0)'],
     [',k=e.flip>=3,E=An(0,.22,e.trick)*(1-An(.62,.95,e.trick))',''],

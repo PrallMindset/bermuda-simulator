@@ -12,15 +12,18 @@ function section(a,b) {
 }
 const src=section('const BermudaMotion','import{z as Yi}')+section('const qt={','const Ew=new jt;')+
   section('const Es=Ae.fixedDt','const Wx=["s","x"')+
-  section('function snowChase(', 'class jH{')+section('function skateChase(', 'class nj{values=');
+  section('function snowChase(', 'class jH{')+section('function skateChase(', 'class nj{values=')+
+  'class Session{'+section('skateCharge=0;skateBtn={};','get skateState()')+
+  section('skateReset(){this.skateCharge=', 'skateBail(){this.combo.fail()')+
+  'skateBail(){this.bailed=true}}';
 // Use the actual park transform, collision meshes and coping. Stub the
 // decorative sign material, which normally needs a DOM canvas.
 const park=section('const yr={','function Cj(')+section('const lr=$t.grind','function gA(')+
   section('const Df=qt.height/2','const pY=Math.round')+section('function Ve(', 'function Iw(')+
   section('const Ge=$t.park','function lH()')+'function lH(){return new Ct}'+section('const k0=a=>','const k3=Rx');
-const {Run,Camera,City,Vector,Pt,Jo,cl,js,skateChase,snowChase,World,Rider,Ge,dH,v1,vf,qt}=
+const {Run,Camera,City,Vector,Pt,Jo,cl,js,skateChase,snowChase,World,Rider,Ge,dH,v1,vf,qt,Session,Tricks,Score,Balance,Manual}=
   Function('window','document','navigator','Yi',src+park+
-    ';return {Run:h2,Camera:vi,City:ij,Vector:S,Pt,Jo,cl,js,skateChase,snowChase,World:Xj,Rider:uY,Ge,dH,v1,vf,qt}')({},{},{},rapier);
+    ';return {Run:h2,Camera:vi,City:ij,Vector:S,Pt,Jo,cl,js,skateChase,snowChase,World:Xj,Rider:uY,Ge,dH,v1,vf,qt,Session,Tricks:lA,Score:_j,Balance:Sj,Manual:Ej}')({},{},{},rapier);
 const minmax={feet:0,head:0,step:0,eye:Infinity,off:0};
 const p=new Vector();
 function check(camera,x,y,z,heading,dt){
@@ -67,7 +70,7 @@ function skate(hz,aspect){
   Object.assign(view,{pitch:.3,skate:1,skateK:1,skateSpeed:11,yaw:Math.PI});
   const game={clock:0,camTouched:-10,landSquash:0};
   const rider={skateDir:0,skateSpeed:11,vel:{y:0},grind:{},steer:0,grade:0,pushT:0};
-  let heading;
+  let heading,approachYaw;
   const dt=1/hz;
   for(let i=0;i<hz*3;i++){
     const t=i/hz-1,air=t>=0&&t<1;
@@ -81,13 +84,29 @@ function skate(hz,aspect){
     skateChase(view,game,rider,dt);
     view.update(at,null,dt);
     heading=check(view.camera,at.x,at.y,at.z,heading,dt);
-    if(Math.abs(t-.5)<dt/2)assert(Math.abs(view.yaw-Math.PI)>.4,'Feet hidden behind a grab');
+    if(t>=-.46){
+      approachYaw??=view.yaw;
+      assert(Math.abs(view.yaw-approachYaw)<.012,'Camera changed shoulders during pop, grab or switch landing');
+    }
   }
   // Manual look and the fixed camera must not fight the follow camera.
   game.camTouched=game.clock;
   const yaw=view.yaw+=.9;
   skateChase(view,game,rider,dt);
   assert.equal(view.yaw,yaw);
+  // During a long airtime the manual-look timeout can expire. Do not pan
+  // until back on the ground, then ease towards the new heading.
+  rider.grounded=false;
+  for(let i=0;i<2*hz;i++){
+    game.clock+=dt;
+    skateChase(view,game,rider,dt);
+    assert.equal(view.yaw,yaw);
+  }
+  rider.grounded=true;
+  skateChase(view,game,rider,dt);
+  assert(Math.abs(view.yaw-yaw)<.35*dt);
+  for(let i=0;i<hz;i++)skateChase(view,game,rider,dt);
+  assert(Math.abs(view.yaw-approachYaw)<.015);
   view.fixed={};
   skateChase(view,game,rider,dt);
   assert.equal(view.skateShot,null);
@@ -108,6 +127,69 @@ function play(rates,ticks,advance,draw){
     while(a>=1){advance(step++);a--}
     draw(a,dt);
   }
+}
+// Feed complete tricks into the release camera, including pop charge, catch,
+// fakie toggle and landing squash. Track the optical axis, not the board.
+let flatRuns=0, maxSweep=0;
+function street(world,rates,aspect,kind){
+  const rider=new Rider(world);
+  rider.skating=true;
+  rider.facing=0;
+  rider.resetRide();
+  rider.teleport(0,0,-80);
+  rider.grounded=true;
+  rider.skateSpeed=9;
+  const game=Object.assign(new Session(),{
+    player:rider,skateTricks:new Tricks(),combo:new Score(),balance:new Balance(),manualIn:new Manual(),
+    skateLand:0,skateOllies:0,sound:{skid(){},play(){}},duel:{noteAction(){}},
+    clock:0,camTouched:-10,landSquash:0
+  });
+  const view=new City(aspect);
+  Object.assign(view,{pitch:.3,skate:1,skateK:1,skateSpeed:9,yaw:Math.PI});
+  const feet=new Vector();
+  let reference,frames=0,grab=false,flip=false,high=-Infinity,low=Infinity;
+  world.step();
+  play(rates,196,k=>{
+    const air=!rider.grounded;
+    game.inState={moveX:0,moveY:0,btn:{
+      a:k>=65&&k<97,
+      x:air&&kind==='kickflip'&&!flip,
+      rt:air&&kind.includes('grab'),
+      rb:air&&kind.includes('180')&&frames<16
+    }};
+    rider.step(game.inState,0);
+    game.stepSkate(1/60);
+    world.step();
+    flip||=game.skateTricks.busy;
+    grab||=!!game.skateGrab;
+    if(!rider.grounded)frames++;
+    game.landSquash=rider.landCount?Math.max(0,1-(k-97-frames)/12):0;
+  },(alpha,dt)=>{
+    game.clock+=dt;
+    feet.copy(rider.prev).lerp(rider.pos,alpha);
+    feet.y-=qt.height/2;
+    view.skateSpeed=rider.skateSpeed;
+    skateChase(view,game,rider,dt);
+    view.update(feet,world,dt);
+    if(game.clock<1)return;
+    const c=view.camera;
+    check(c,feet.x,feet.y,feet.z,null,dt);
+    reference??={orientation:c.quaternion.clone(),dist:view.dist,lens:c.fov,x:c.position.x};
+    const sweep=c.quaternion.angleTo(reference.orientation);
+    maxSweep=Math.max(maxSweep,sweep);
+    assert(sweep<.0005,kind+' camera turned '+sweep*180/Math.PI+' degrees');
+    assert(Math.abs(c.position.x-reference.x)<.004,kind+' side drift');
+    assert(Math.abs(view.dist-reference.dist)<.003,kind+' distance changed');
+    assert.equal(c.fov,reference.lens,kind+' zoom');
+    high=Math.max(high,c.position.y);
+    low=Math.min(low,c.position.y);
+  });
+  assert(frames>35&&rider.landCount===1&&!game.bailed);
+  assert.equal(!!rider.fakie,kind.includes('180'));
+  assert.equal(!!flip,kind==='kickflip');
+  assert.equal(grab,kind.includes('grab'));
+  assert(high-low<1.46&&high-low>.6,'Excessive bounce or lost vertical tracking');
+  flatRuns++;
 }
 function parkRide(world,rates,aspect,wall){
   const rider=new Rider(world);
@@ -172,10 +254,12 @@ world.addBox(-35,3,1,.05,3,50);
 dH(world,true);
 world.step();
 for(const rates of [[30],[60],[120],[120,60,24,80,40,120]]) for(const aspect of [9/19.5,16/9]){
+  for(const kind of ['ollie','kickflip','grab','180','180-grab'])street(world,rates,aspect,kind);
   slalom(rates,aspect);
   parkRide(world,rates,aspect,true);
   parkRide(world,rates,aspect,false);
 }
+console.log(flatRuns,'flat tricks, worst camera sweep (degrees)',maxSweep*180/Math.PI);
 world.world.free();
 assert(minmax.step<4.9,'Sharp turn in a wall recovery, slalom or quarterpipe');
 console.log('Board cameras OK',minmax);
