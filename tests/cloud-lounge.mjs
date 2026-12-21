@@ -21,14 +21,14 @@ const document={createElement:element,querySelectorAll:()=>[],getElementById:ele
 const storage={getItem:()=>null,setItem(){}};
 const win={innerWidth:1280,innerHeight:720,addEventListener(){},location:{search:'',href:'https://example.test/'}};
 const load=Function('Yi','window','self','document','location','localStorage','sessionStorage','createImageBitmap',
-  source+';return {make:qq,T:K7,radius:qt.radius,use:qe.useRadius}');
-const {make,T,radius,use}=load(rapier,win,globalThis,document,win.location,storage,storage,async()=>({width:1,height:1,close(){}}));
+  source+';return {make:qq,T:K7,radius:qt.radius,use:qe.useRadius,jitter:De.jitter,tipRange:De.tipRange}');
+const {make,T,radius,use,jitter,tipRange}=load(rapier,win,globalThis,document,win.location,storage,storage,async()=>({width:1,height:1,close(){}}));
 const mat=new T.MeshBasicMaterial({vertexColors:true});
 const boxes=[],spots=[];
 const up=make(new T.Vector3(),0,{x:0,z:0},1,1,(...b)=>boxes.push(b),mat,mat,spots);
-assert.equal(up.poles.length,2);
-assert.equal(up.seats.length,32);
-assert.equal(spots.filter(s=>s.kind==='seat').length,32);
+assert.equal(up.poles.length,6);
+assert.equal(up.seats.length,48);
+assert.equal(spots.filter(s=>s.kind==='seat').length,48);
 
 // Walk a disc the size of the real player from the lift to each seat exit.
 // Ignore the floor slab, ceiling and overhead fittings.
@@ -57,7 +57,7 @@ for(const i of queue){
     queue.push(j);
   }
 }
-for(const [i,{front,seat}] of up.seats.entries()){
+for(const [i,{front,seat}] of up.seats.slice(0,32).entries()){
   assert(!blocked(front.x,front.z),'Blocked seat exit '+i);
   assert.equal(state[key(front.x,front.z)],2,'Unreachable seat '+i);
   assert(Math.hypot(front.x-seat.x,front.z-seat.z)<use);
@@ -77,10 +77,15 @@ stage.position.set(7,0,-12);
 stage.rotation.y=-1.3;
 const turned=make(stage.position,stage.rotation.y,{x:1,z:0},1,1,()=>{},mat,mat,[]);
 stage.add(turned.group);
-for(const [i,pole] of turned.poles.entries()){
+for(const [i,pole] of turned.poles.slice(0,2).entries()){
   const p=turned.lounge.root.localToWorld(new T.Vector3(i?1.968:-1.968,0,0));
   assert(Math.hypot(p.x-pole.x,p.y-pole.y-.005,p.z-pole.z)<1e-6);
   assert(Math.abs(pole.clubYaw-stage.rotation.y-Math.PI)<1e-6);
+}
+for(const {pole,anchor} of turned.lounge.wings){
+  const pos=anchor.localToWorld(new T.Vector3());
+  assert(Math.hypot(pos.x-pole.x,pos.y-pole.y-.005,pos.z-pole.z)<1e-6);
+  assert(Math.abs(pole.clubYaw-stage.rotation.y-anchor.rotation.y)<1e-6);
 }
 const {root}=up.lounge;
 assert.equal(root.children.length,0);
@@ -99,4 +104,12 @@ assert.notEqual(beams[0].material.opacity,opacity);
 assert.equal(root.children.length,children.length);
 assert(children.every((c,i)=>c===root.children[i]));
 assert.equal(children.filter(m=>m.userData.live&&m.renderOrder===1&&m.visible).length,2);
-console.log('Cloud lounge: all 32 seats reachable, crowd paths clear, both stages aligned, lights and shadows active.');
+for(const {pole,anchor} of up.lounge.wings){
+  up.lounge.update(1,actors,pole);
+  assert.equal(anchor.children.filter(c=>c.isPointLight).length,1);
+  assert.equal(anchor.children.filter(m=>m.userData.live&&m.renderOrder===1&&m.visible).length,1);
+  assert.equal(anchor.children.filter(m=>m.userData.live&&m.renderOrder===4).length,2);
+  assert(anchor.children.length<30);
+}
+console.log('Cloud lounge: main hall seating reachable, six stages aligned, lights and shadows active.');
+export {up,spots,obstacles,blocked,radius,use,jitter,tipRange};

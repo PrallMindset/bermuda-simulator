@@ -10,13 +10,16 @@ class StagePerformance {
       return null;
     }
   }
-  static forAvatar(avatar, tracks, heading=0) {
+  static forAvatar(avatar, tracks, heading=0, startFrame=0) {
     const pair = tracks?.[avatar.current];
     if (!pair) return null;
     const bones=Runway.names.map(name=>avatar.model.getObjectByName(name));
     if (bones.some(b=>!b)) return null;
-    return new StagePerformance(avatar,bones,pair,heading);
+    const show=new StagePerformance(avatar,bones,pair,heading);
+    show.frame=startFrame;
+    return show;
   }
+  static playlists=new WeakMap();
   constructor(avatar,bones,pair,heading) {
     this.bones=bones;
     this.previous=bones.map(b=>b.quaternion.clone());
@@ -24,10 +27,11 @@ class StagePerformance {
     this.yaw=heading+(avatar.current==="dancer2"?1.18:0);
     this.cos=Math.cos(this.yaw);
     this.sin=Math.sin(this.yaw);
-    this.queue=Object.entries(pair).map(([name,samples])=>{
+    this.queue=StagePerformance.playlists.get(pair)??Object.entries(pair).map(([name,samples])=>{
       const data=Runway.decode(samples);
       return {name,data,last:data.length/this.width-1};
     });
+    StagePerformance.playlists.set(pair,this.queue);
   }
   width=3+4*Runway.names.length;
   slot=0;
@@ -97,9 +101,12 @@ export function improveUpstairs(source) {
   replace('stageRadius:1.2,roomHeight:3.3','stageRadius:1.77,roomHeight:3.3');
   replace('const K4=new S;class X4{',StagePerformance.toString()+'\nconst K4=new S;class X4{');
   replace('let e=this.cast.models.filter(i=>Nu(i));','const program=this.poles.length?StagePerformance.load():null;let e=this.cast.models.filter(i=>Nu(i));');
-  replace('const d=this.poles[i];c.pole={...d,a:this.random()', 'const d=this.poles[i];c.stage=StagePerformance.forAvatar(r,await program,d.clubYaw);c.pole={...d,a:this.random()');
+  replace('const d=this.poles[i];c.pole={...d,a:this.random()', 'const d=this.poles[i];c.stage=StagePerformance.forAvatar(r,await program,d.clubYaw,d.startFrame);c.pole={...d,a:this.random()');
   replace('n.club?.restore(),n.knock.active||qn(n.avatar.root)', 'n.stage?.restore(),n.club?.restore(),n.knock.active||qn(n.avatar.root)');
   replace('stepPole(t,e){const s=t.pole,i=t.src;', 'stepPole(t,e){if(t.stage)return t.stage.step(t,e);const s=t.pole,i=t.src;');
   replace('afterPole(t,e){const s=t.pole,i=t.src.pos.y', 'afterPole(t,e){if(t.stage)return t.stage.apply(t.avatar);const s=t.pole,i=t.src.pos.y');
+  // Reserve the rig that matches the recorded choreography at each new
+  // pole, keeping the general walker roster and other venues unchanged.
+  replace('const n=e[i%e.length],o=i<this.poles.length?', 'const role=this.poles[i]?.model,n=role&&e.includes(role)?role:e[i%e.length],o=i<this.poles.length?');
   return source;
 }

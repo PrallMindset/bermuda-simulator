@@ -209,3 +209,29 @@ for(const [name,r] of Object.entries(results)){
   if(name==='No-FeetSPin')assert(r.lift>.25);
   else assert(r.lift<.025,name+' floating');
 }
+
+// Use the room's authored pole positions with the default club roster.
+// Each rig samples the same decoded clips on its own phase and heading.
+const {up}=await import('./cloud-lounge.mjs');
+const floorShow=new Room(up.poles,up.walk);
+floorShow.cast={...floorShow.cast,walkers:0};
+await floorShow.load();
+assert.equal(floorShow.count,6);
+for(let f=0;f<120;f++){
+  floorShow.update(1/60,true);
+  floorShow.group.updateMatrixWorld(true);
+  for(const [i,p] of floorShow.list.entries()){
+    const show=p.stage,pos=p.src.pos,pole=up.poles[i];
+    assert(show,'missing captured performance '+i);
+    if(i>=2){
+      assert.equal(p.avatar.current,pole.model);
+      assert.equal(show.queue,floorShow.list[i%2].stage.queue);
+      assert.notEqual(show.bones[0],floorShow.list[i%2].stage.bones[0]);
+    }
+    const hip=show.bones[0].getWorldPosition(new T.Vector3());
+    assert(Math.hypot(pos.x-hip.x,pos.z-hip.z)<.002,'tip target drift '+i);
+    assert(Math.hypot(pos.x-pole.x,pos.z-pole.z)<stageRadius,'off stage '+i);
+  }
+}
+assert.equal(new Set(floorShow.list.map(p=>[p.stage.name,p.stage.frame].join('/'))).size,6);
+console.log('All six club stages active, per-performer phase and moving tip targets verified.');
