@@ -103,11 +103,79 @@ function createMotion() {
     sample.facing = w.renderYaw + shortest(w.facing - w.renderYaw) * alpha;
     view.update(sample, y, dt);
   }
-  return { play, tick, state, cadence, heading, remember, guest, damp };
+  // Visual skate channels. Both the board and the two-bone solver read these
+  // before drawing. The wire format and the fixed-step simulation stay intact.
+  function skatePose(pose, dt, speed) {
+    const target = pose.air ? pose.grab : 0;
+    if (!pose.gripMix) pose.gripId = target;
+    const reaching = target && target === pose.gripId;
+    pose.gripMix = !pose.air ? 0 : Math.max(0, Math.min(1,
+      (pose.gripMix || 0) + (reaching ? dt / .155 : -dt / .115)));
+    // Open the grab as the board comes down. Gameplay grab timing is unchanged.
+    const release = Math.max(0, Math.min(1, (-pose.rise - .56) / .42));
+    const hold = 1 - release ** 2 * (3 - 2 * release);
+    pose.reach = hold * pose.gripMix ** 2 * (3 - 2 * pose.gripMix);
+    pose.visualTuck = pose.tuck * (pose.grab ? hold : 1);
+    pose.drive = Math.min(1, Math.abs(speed || 0) / 8);
+    pose.bankLag = (pose.bankLag || 0) + (pose.lean - (pose.bankLag || 0)) * damp(8, dt);
+  }
+  // The foot swings forward, plants, then trails behind and returns heel first.
+  function pushFoot(foot, delta, u, phase, plant, release, side, speed) {
+    const contact = Math.max(0, Math.min(1, (phase - plant) / (release - plant)));
+    const trailing = contact + .11 * Math.sin(2 * Math.PI * contact) * (1 - speed);
+    const x = .22 - (.57 + .165 * speed) * trailing;
+    const lift = phase < plant ? .067 : .139 + .024 * speed;
+    delta.set(x * side, -.068, .18 + .04 * Math.sin(Math.PI * contact)).sub(foot);
+    foot.addScaledVector(delta, u);
+    foot.y += lift * Math.sin(Math.PI * u);
+    foot.z += .05 * Math.sin(Math.PI * u);
+  }
+  return { skatePose, pushFoot, play, tick, state, cadence, heading, remember, guest, damp };
 }
 
 export function improveMotion(source) {
   const changes = [
+    // Skateboard — time the foot release, catch and arm recovery to the deck.
+    ['gf.setFromAxisAngle(f1,Dk(e)*r)', 'gf.setFromAxisAngle(f1,-Dk(e)*r)'],
+    ['on:!1,crouch:0,push:-1,tuck:0', 'on:!1,gripMix:0,gripId:0,visualTuck:0,reach:0,drive:0,bankLag:0,crouch:0,push:-1,tuck:0'],
+    ['n.air=e.grounded?0:1,r){const b=this.alpha', 'n.air=e.grounded?0:1,BermudaMotion.skatePose(n,t,e.skateSpeed),r){const b=this.alpha'],
+    ['n.trick=o.busy?o.t:-1,s.yawOffset=i?', 'n.trick=o.busy?o.t:-1,BermudaMotion.skatePose(n,e,t.src.speed),s.yawOffset=i?'],
+    ['a.board+a.tuck*ml.lift','a.board+(a.visualTuck??a.tuck)*ml.lift'],
+    ['D=Math.min(1,e.crouch+g*.6*e.tuck)', 'D=Math.min(1,e.crouch+g*.6*(e.visualTuck??e.tuck))'],
+    ['g*(.3*e.tuck-.08)', 'g*(.3*(e.visualTuck??e.tuck)-.08)'],
+    ['(a.grab&&a.air?ml.grab:0)', 'ml.grab*a.reach'],
+    ['A=e.grab>0&&e.air>0?1:0,y=Fk(e)', 'A=e.reach,y=Fk(e)'],
+    ['T=e.grab>0&&e.air>0?M5[e.grab]??M5[1]:null', 'T=A>0?M5[e.gripId]??M5[1]:null'],
+    ['Ro.x+=T.front[0],Ro.y+=T.front[1],Ro.z+=T.front[2]', 'Ro.x+=A*T.front[0],Ro.y+=A*T.front[1],Ro.z+=A*T.front[2]'],
+    ['co.x+=T.back[0],co.y+=T.back[1],co.z+=T.back[2]', 'co.x+=A*T.back[0],co.y+=A*T.back[1],co.z+=A*T.back[2]'],
+    ['Et&&ft.copy(R).sub(ha).applyQuaternion(zh.copy(gn).invert()).applyAxisAngle(Dh,-$)', 'Et&&ft.lerp(Ro.copy(R).sub(ha).applyQuaternion(zh.copy(gn).invert()).applyAxisAngle(Dh,-$),A)'],
+    ['Et?Math.min(1,s*20):h', 'Et?BermudaMotion.damp(26,s):h'],
+    ['const V=An(d,f,c);this.kickOffset.set((.245-.77*V)*r,-.068,.21).sub(v),v.addScaledVector(this.kickOffset,u),c<d&&(v.y+=Math.sin(Math.PI*u)*.075),c>f&&(v.y+=Math.sin(Math.PI*u)*.16)', 'BermudaMotion.pushFoot(v,this.kickOffset,u,c,d,f,r,e.drive)'],
+    ['const _=.085*u,T=', 'const _=(.086+.043*An(d,f,c))*u,T='],
+    ['-.13*m+.12*p+.085*u', '-.13*m+.12*p+(.09-.107*An(d,f,c))*u'],
+    ['-.065-.112*D+.08*u', '-.065-.112*D+.085*u+.09*(e.bankLag-e.lean)'],
+    ['P=(.14+.89*u+.08*x)*r','P=(.14+.73*u+.08*x+.095*w)*r-.105*e.slide'],
+    ['L=.28+.54*e.crouch+.1*u+g', 'L=.245+.075*e.drive+.54*e.crouch+.14*u+g'],
+    ['G=(.39+.1*e.crouch-.24*u-.21*x)*r-.35*e.slide', 'G=(.39+.1*e.crouch-.19*u-.21*x)*r-.35*e.slide-.32*e.bankLag'],
+    ['.62*An(.5,.71,c)*(1-An(.73,1,c))','.51*An(f-.08,f+.115,c)*(1-An(f+.115,.98,c))'],
+    ['E=An(0,.22,e.trick)*(1-An(.62,.95,e.trick))','E=An(0,.19,e.trick)*(1-An(.64,.89,e.trick))'],
+    ['E*l.flip.clearance*(1-An(.65,.85,e.trick))','l.flip.clearance*An(.015,.245,e.trick)*(1-An(.685,.94,e.trick))'],
+    ['+.12*x),xt.z+=Bt*.31*u*r', '+.12*x+.34*(e.lean-e.bankLag)),xt.z+=Bt*.31*u*r'],
+    ['this.cam.yaw+=p*Math.min(1,t*(e.skateSpeed>1?2.4:.6))','this.cam.yaw+=p*BermudaMotion.damp(e.skateSpeed>1?2.45:.61,t)'],
+    // Snowboard — curved unloading through edge changes, then pressure build-up.
+    ['static channels=["reach","edge"', 'pressure=0;transfer=0;static channels=["pressure","transfer","reach","edge"'],
+    ['this.trail+=(this.edge-this.trail)*g,this.look+=', 'this.trail+=(this.edge-this.trail)*g;const carving=t.air||t.fall||t.rail>=0?0:Math.min(1,t.speed/17)*(1-Math.min(1,Math.abs(this.skid)));this.pressure+=((carving*this.edge*this.edge)-this.pressure)*(o?1:BermudaMotion.damp(9,e));this.transfer+=(carving*Math.min(1,Math.abs(this.edge-this.trail)*2.8)-this.transfer)*r;this.look+='],
+    ['.21+.7*t.charge+.29*Math.abs(this.edge)', '.205+.7*t.charge+.17*Math.abs(this.edge)+.195*this.pressure-.078*this.transfer'],
+    ['+.08*this.railSway-Lt.pressShift', '+.08*this.railSway+this.stance*(.046*this.transfer-.052*this.pressure-.04*this.rebound)-Lt.pressShift'],
+    ['+.04*p-.05*Math.abs(this.skid)', '+.04*p+.044*A*this.pressure-.05*Math.abs(this.skid)'],
+    ['.27+.49*u+.17*A+.32*m+.23*this.rebound', '.25+.49*u+.17*A+.32*m+.19*this.rebound+.09*this.pressure'],
+    ['-.08*this.look-.16*this.railSway+.22*this.press', '-.08*this.look-.16*this.railSway+.22*this.press-.09*this.transfer*this.stance+.1*this.rebound*this.stance'],
+    ['+.11*this.look+.14*this.wind,Vb[1]=.12+.09*u', '+.11*this.look+.14*this.wind+.11*this.stance*(this.transfer-this.pressure)+.08*L*this.impact,Vb[1]=.12+.09*u'],
+    ['.22*this.land,$=-.52', '.22*this.land+.09*this.transfer,$=-.52'],
+    ['+.16*L*this.railSway+g*2', '+.16*L*this.railSway+g*2+.18*L*p-.12*it*this.pressure'],
+    ['+.19*p+.18*this.rebound-.22*this.skid*it', '+.19*p+.18*this.rebound-.22*this.skid*it+.16*it*this.transfer'],
+    ['this.reach||(this.grab=t.grab),t.grab&&t.grab===this.grab?', 'this.reach||(this.grab=t.grab),t.air&&t.grab&&t.grab===this.grab&&(t.vy>=0||d>.74)?'],
+
     // Start at most one new street character per frame, nearest first.
     ['this.group.visible=e;for(const l of this.list){const h=l.src;h.prev.x=', 'this.group.visible=e;let nearest=null,limit=ya.range+6;for(const l of this.list){const h=l.src;h.prev.x='],
     ['const d=e&&Math.hypot(h.pos.x-s,h.pos.z-i)<ya.range;d&&this.load(l),l.shown=', 'const distance=e?Math.hypot(h.pos.x-s,h.pos.z-i):Infinity,d=distance<ya.range;if(!l.loading&&!l.loaded&&distance<limit&&Nu(l.id)){nearest=l;limit=distance}l.shown='],

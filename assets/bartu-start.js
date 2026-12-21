@@ -69,7 +69,7 @@ async function withBartu() {
     code = code.replace(before, () => after);
   }
   try {
-    const {improveMotion} = await import('./motion.js?v=1');
+    const {improveMotion} = await import('./motion.js?v=2');
     code = improveMotion(code);
   } catch (error) {
     console.warn('Standardanimationen aktiv', error);
