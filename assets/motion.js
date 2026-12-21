@@ -105,7 +105,7 @@ function createMotion() {
   }
   // Visual skate channels. Both the board and the two-bone solver read these
   // before drawing. The wire format and the fixed-step simulation stay intact.
-  function skatePose(pose, dt, speed, grinding = false, balance = 0, impact = 0) {
+  function skatePose(pose, dt, speed, grinding = false, balance = 0, impact = 0, brake = 0) {
     const active = pose.air && !grinding;
     const airTime = pose.airTime;
     pose.airTime = active ? airTime + dt : 0;
@@ -139,18 +139,92 @@ function createMotion() {
     pose.reach = hold * pose.gripMix ** 2 * (3 - 2 * pose.gripMix);
     pose.visualTuck = active ? pose.tuck * (pose.grab ? hold : 1) : 0;
     pose.drive = Math.min(1, Math.abs(speed || 0) / 8);
+    // A turn loads the leading leg before the shoulders follow. On release
+    // straighten through the turn change; the ankles follow the trucks.
+    pose.brake += ((active || grinding ? 0 : Number(brake)) - pose.brake) * damp(15,dt);
+    const edge = Math.max(-1,Math.min(1,pose.lean / $t.posture.lean));
+    pose.edge += (edge - pose.edge) * damp(active ? 20 : 13,dt);
     pose.bankLag = (pose.bankLag || 0) + (pose.lean - (pose.bankLag || 0)) * damp(8, dt);
+    const carve = Math.abs(pose.edge);
+    const riding = !active && !grinding && pose.push < 0 && !pose.manual;
+    pose.distance += dt * Math.min(20, Math.abs(speed || 0));
+    // Push into the front truck, then let the legs take the rebound. Keep
+    // a small amount of flex when rolling straight without kicking.
+    const pump = .5 + .5*Math.sin(.82 * pose.distance);
+    const coast = riding ? pose.drive * (.65 + .35*pump) : 0;
+    pose.coast += (coast - pose.coast) * damp(riding ? 7 : 20,dt);
+    pose.press = Math.min(1, carve*.88 + .53*pose.brake + .35*Math.abs(pose.slide));
+    const flick = An(0,.15,pose.airTime);
+    pose.snap = flick * (1 - An(.155,.36,pose.airTime));
+  }
+  function skateBody(pose, sign, push, phase, air, trick, scoop, grip) {
+    // All distances in metres from the deck centre. Positive along goes
+    // towards the nose. Use a single pose object for every skinned model.
+    const front = Math.max(0, -pose.manual), back = Math.max(0,pose.manual);
+    const grab = pose.reach, slide = Math.abs(pose.slide);
+    const low = Math.min(1,Math.max(pose.crouch,pose.absorb) + air*.55*pose.visualTuck
+      + .235*pose.fold + .08*pose.extend);
+    const free = 1 - low;
+    const turn = pose.edge, steer = Math.abs(turn);
+    const brake = pose.brake;
+    const glide = pose.coast * free;
+    const load = pose.load;
+    const pump = pose.press * free;
+    const kick = push * Math.sin(Math.PI * phase);
+    const extend = pose.extend;
+    pose.drop = $t.crouchDrop * ($t.stance + (1-$t.stance)*low)
+      + .12*push + .076*kick + .086*glide + .12*pump + .045*slide
+      + .126*load + .119*pose.absorb - .038*pose.rebound
+      + .053*pose.rail + .064*pose.fold + .10*grab - .032*pose.snap
+      + .055*Math.abs(pose.grade)*free;
+    pose.along = (-.137*back + .129*front + (.161 - .114*phase)*push
+      + .064*glide + .049*steer - .14*brake - .096*slide
+      - .104*load + .081*pose.absorb - .034*pose.counter
+      + .074*pose.snap - .049*extend)*sign - .034*pose.crouch
+      - grab*(grip?.hand === 0 && pose.gripId<4 ? .1 : 0);
+    pose.across = -.065 - .112*low + .097*push - .038*glide
+      + .04*turn + .09*(pose.bankLag-pose.lean) + .065*pose.rail*pose.counter;
+    pose.hipYaw = (.14 + .83*push + .105*glide + .08*trick + .095*scoop
+      - .135*pose.fold + .064*pose.rail - .145*load)*sign
+      - .16*pose.slide - .079*turn;
+    pose.hipRoll = -sign*(.035*pose.drive + .087*glide + .12*pump + .169*push
+      + .19*load + .095*pose.rail + .085*pose.fold + .155*pose.absorb
+      + .086*pose.snap - .223*brake - .1*slide) - .29*grab*(grip?.hand===0?1:-1);
+    pose.hipBend = .145*load + .087*glide + .073*pose.rail
+      + .07*pose.absorb + .17*grab + .096*push + .10*pump;
+    pose.bend = .26 + .092*pose.drive + .53*pose.crouch + .105*load
+      + .13*glide + .27*push + .21*pose.fold - .066*extend + .207*pose.absorb
+      - .13*pose.rebound - .04*pose.rail + air*(.3*pose.visualTuck-.08)
+      + .45*grab - .5*back + .25*front - .22*slide + .144*pump - .14*brake;
+    pose.twist = (.39 + .105*pose.crouch + .125*glide - .2*push
+      + .26*push*(.5-phase) - .24*trick + .16*pose.pop
+      + .097*extend - .11*pose.rail - .176*load)*sign
+      - .54*pose.slide - .19*turn - .42*pose.bankLag - .18*pose.counter;
   }
   // The foot swings forward, plants, then trails behind and returns heel first.
   function pushFoot(foot, delta, u, phase, plant, release, side, speed) {
     const contact = Math.max(0, Math.min(1, (phase - plant) / (release - plant)));
     const trailing = contact + .055 * Math.sin(2 * Math.PI * contact) * (1 - speed);
-    const x = .24 - (.61 + .174 * speed) * trailing;
-    const lift = phase < plant ? .076 : .167 + .034 * speed;
-    delta.set(x * side, -$t.deckY, .188 + .029 * Math.sin(Math.PI * contact)).sub(foot);
+    const follow = An(release+.04,release+.20,phase);
+    const x = .22 - (.79 + .1*speed)*trailing - .165*follow;
+    const lift = phase < plant ? .112 : .238 + .055*speed;
+    delta.set(x * side, -$t.deckY, .243 + .028 * Math.sin(Math.PI * contact)).sub(foot);
     foot.addScaledVector(delta, u);
     foot.y += lift * Math.sin(Math.PI * u);
-    foot.z += .05 * Math.sin(Math.PI * u);
+    foot.z += .092 * Math.sin(Math.PI * u);
+  }
+  // Keep the sole planted even on short-legged rigs. Limit the length of
+  // the kick in the ground plane before solving the two leg bones.
+  function stride(leg, target) {
+    const hip = leg[0].getWorldPosition(ha);
+    const knee = leg[1].getWorldPosition(d1);
+    const length = hip.distanceTo(knee) + knee.distanceTo(leg[2].getWorldPosition(CW)) - .014;
+    const dx = target.x-hip.x, dz = target.z-hip.z, dy = target.y-hip.y;
+    const span = dx*dx + dz*dz;
+    if (span + dy*dy <= length*length || span < .0001) return;
+    const scale = Math.sqrt(Math.max(0, length*length - dy*dy) / span);
+    target.x = hip.x + dx*scale;
+    target.z = hip.z + dz*scale;
   }
   // Constant angular velocity between the flick and the catch, with a
   // short acceleration and a longer deceleration while the shoes return.
@@ -182,14 +256,28 @@ function createMotion() {
   function skateHand(hand, pose, side, sign, airborne, push, phase) {
     const lead = side * sign;
     const sweep = push * Math.cos(Math.PI * phase);
+    const weight = Math.abs(pose.edge);
+    const free = (1-pose.crouch) * (1-pose.reach);
+    const rider = pose.coast * free;
+    const curve = pose.press * free;
+    const slide = Math.abs(pose.slide);
+    // Opposite arm and pushing leg travel together. Let the trailing
+    // hand swing behind the back on takeoff instead of meeting the knee.
+    hand.x += sign * ((.29-.14*lead)*rider + .47*curve + .31*slide
+      + (.33 - .22*lead)*pose.load + (.23-.08*lead)*pose.absorb
+      + .12*push + .13*pose.snap);
+    hand.y += (.17-.04*lead)*rider + (.34+.05*lead)*curve
+      - .31*sign*pose.edge + .18*slide + .18*pose.brake
+      + (.10-.19*lead)*pose.load + .13*pose.snap;
+    hand.z += (.22*lead-.09)*rider + .24*lead*weight - .16*slide
+      + .42*lead*pose.load - .26*lead*sweep;
     // A diagonal line through the shoulders counters the front knee lift.
     const wings = airborne * (1 - pose.reach);
     hand.x += sign * ((.34-.072*lead)*wings + .735*pose.rail + .105*pose.rebound);
     hand.y += wings * (.18 - .38*lead + .064*pose.extend)
       + pose.rail * (.665 - .085*lead) - sign * pose.counter * .46
       + .22 * pose.rebound - .155 * pose.absorb * lead - .19 * lead * sweep;
-    hand.z += .25 * lead * sweep + .19 * pose.load * lead
-      - .14 * wings - .21 * pose.rail;
+    hand.z -= .14 * wings + .21 * pose.rail;
   }
   // Bring the shoulder within reach before the leg solver plants the shoes.
   // Each skeleton has different proportions, so measure its current arm span.
@@ -232,20 +320,21 @@ function createMotion() {
     pose.reach = Math.max(0, Math.min(1,
       pose.reach + (grip ? dt / ve.grabIn : -dt / ve.grabOut)));
   }
-  return { skatePose, pushFoot, flipArc, flickFeet, skateHand, gripFit, snowStyle, play, tick, state, cadence, heading, remember, guest, damp };
+  return { skatePose, skateBody, pushFoot, stride, flipArc, flickFeet, skateHand, gripFit, snowStyle, play, tick, state, cadence, heading, remember, guest, damp };
 }
 
 export function improveMotion(source) {
   const changes = [
     // Skateboard — time the foot release, catch and arm recovery to the deck.
-    ['gf.setFromAxisAngle(f1,Dk(e)*r)', 'gf.setFromAxisAngle(f1,-Dk(e)*r)'],
-    ['on:!1,crouch:0,push:-1,tuck:0', 'on:!1,gripMix:0,gripId:0,visualTuck:0,reach:0,drive:0,bankLag:0,airTime:0,pop:0,fold:0,extend:0,impactAge:1,absorb:0,rebound:0,load:0,rail:0,counter:0,crouch:0,push:-1,tuck:0'],
-    ['n.air=e.grounded?0:1,r){const b=this.alpha', 'n.air=e.grounded?0:1,BermudaMotion.skatePose(n,t,e.skateSpeed,!!e.grind.edge,e.grind.edge?e.grind.balance:this.balance.value,this.landSquash),r){const b=this.alpha'],
+    // Keep both the deck and the boot targets tilted into the turn.
+    ['t.settle,-Dk(t),"YXZ"', 't.settle,Dk(t),"YXZ"'],
+    ['ml.axle*Math.abs(Math.sin(zk(a)))','ml.axle*Math.abs(Math.sin(zk(a)))+.08*Math.abs(Math.sin(Dk(a)))'],
+    ['n&&(t.rotation.x+=e.lean)', 'n&&(t.rotation.x+=e.lean+.155*e.edge)'],
+    ['on:!1,crouch:0,push:-1,tuck:0', 'on:!1,edge:0,coast:0,distance:0,press:0,snap:0,brake:0,gripMix:0,gripId:0,visualTuck:0,reach:0,drive:0,bankLag:0,airTime:0,pop:0,fold:0,extend:0,impactAge:1,absorb:0,rebound:0,load:0,rail:0,counter:0,crouch:0,push:-1,tuck:0'],
+    ['n.air=e.grounded?0:1,r){const b=this.alpha', 'n.air=e.grounded?0:1,BermudaMotion.skatePose(n,t,e.skateSpeed,!!e.grind.edge,e.grind.edge?e.grind.balance:this.balance.value,this.landSquash,e.braking),r){const b=this.alpha'],
     ['n.trick=o.busy?o.t:-1,s.yawOffset=i?', 'n.trick=o.busy?o.t:-1,BermudaMotion.skatePose(n,e,t.src.speed),s.yawOffset=i?'],
-    ['a.board+a.tuck*ml.lift','a.board+(a.visualTuck??a.tuck)*ml.lift+.036*a.pop'],
-    ['$t.popPitch*An(.25,.75,a.rise)*(1-An(.02,.33,a.trick))','$t.popPitch*a.pop'],
-    ['D=Math.min(1,e.crouch+g*.6*e.tuck)', 'D=Math.min(1,Math.max(e.crouch,e.absorb)+g*.55*e.visualTuck+.235*e.fold+.08*e.extend)'],
-    ['g*(.3*e.tuck-.08)', 'g*(.3*(e.visualTuck??e.tuck)-.08)'],
+    ['a.board+a.tuck*ml.lift','a.board+(a.visualTuck??a.tuck)*ml.lift+.06*a.pop'],
+    ['$t.popPitch*An(.25,.75,a.rise)*(1-An(.02,.33,a.trick))','1.24*$t.popPitch*a.pop'],
     ['(a.grab&&a.air?ml.grab:0)', '(ml.grab+.105)*a.reach'],
     ['A=e.grab>0&&e.air>0?1:0,y=Fk(e)', 'A=e.reach,y=Fk(e)'],
     ['T=e.grab>0&&e.air>0?M5[e.grab]??M5[1]:null', 'T=A>0?M5[e.gripId]??M5[1]:null'],
@@ -253,27 +342,24 @@ export function improveMotion(source) {
     ['co.x+=T.back[0],co.y+=T.back[1],co.z+=T.back[2]', 'co.x+=A*T.back[0],co.y+=A*T.back[1],co.z+=A*T.back[2]'],
     ['Et&&ft.copy(R).sub(ha).applyQuaternion(zh.copy(gn).invert()).applyAxisAngle(Dh,-$)', 'Et&&ft.lerp(Ro.copy(R).sub(ha).applyQuaternion(zh.copy(gn).invert()).applyAxisAngle(Dh,-$),A)'],
     ['T.at[0],y+.04,T.at[1]', 'T.at[0],y+.09,T.at[1]'],
-    ['O[0]=Math.sin(P)+.38*(1-u)', 'R&&o.arms[T.hand]&&BermudaMotion.gripFit(t,o.arms[T.hand],R,A),O[1]=.15+1.9*A,O[0]=Math.sin(P)+.38*(1-u)'],
+    ['O[0]=Math.sin(P)+.38*(1-u)', 'R&&o.arms[T.hand]&&BermudaMotion.gripFit(t,o.arms[T.hand],R,A),u>0&&BermudaMotion.stride(o.legs[r>0?1:0],v),O[1]=.15+1.9*A+.32*e.press+.69*Math.abs(e.grade),O[0]=Math.sin(P)+.38*(1-u)'],
+    ['this.returning=An(0,d,c)*(1-An(f,1,c))','this.returning=An(0,d,c)*(1-An(f+.04,1,c))'],
+    ['const u=this.returning;this.air=', 'const u=this.returning;if(c>=0||!u)this.stridePhase=An(d,f,c);this.air='],
     ['Et?Math.min(1,s*20):h', 'Et?BermudaMotion.damp(44,s):h'],
     ['const V=An(d,f,c);this.kickOffset.set((.245-.77*V)*r,-.068,.21).sub(v),v.addScaledVector(this.kickOffset,u),c<d&&(v.y+=Math.sin(Math.PI*u)*.075),c>f&&(v.y+=Math.sin(Math.PI*u)*.16)', 'BermudaMotion.pushFoot(v,this.kickOffset,u,c,d,f,r,e.drive)'],
-    ['const _=.085*u,T=', 'const _=(.093+.036*Math.sin(Math.PI*An(d,f,c)))*u,T='],
-    ['-.13*m+.12*p+.085*u', '-.137*m+.129*p+(.104-.103*An(d,f,c))*u-.058*e.load+.05*e.absorb-.034*e.counter'],
-    ['-.065-.112*D+.08*u', '-.065-.112*D+.085*u+.09*(e.bankLag-e.lean)+.065*e.rail*e.counter'],
-    ['P=(.14+.89*u+.08*x)*r','P=(.14+.76*u+.08*x+.095*w-.135*e.fold+.064*e.rail)*r-.105*e.slide'],
-    ['D)+_;ha.set(', 'D)+_+.065*e.load+.039*e.absorb-.023*e.rebound+.053*e.rail+.023*e.fold+.1*A;ha.set('],
-    ['-.034*e.crouch,-B+.5*y', '-.034*e.crouch-A*(T?.hand===0&&e.gripId<4?.1:0),-B+.5*y'],
-    ['+.3*A-.5*m', '+.45*A-.5*m'],
-    ['o.hips&&this.rot(o.hips,Dh,gn,P),k5.set(Math.cos(P),0,-Math.sin(P))',
-     'k5.set(Math.cos(P),0,-Math.sin(P)),o.hips&&(this.rot(o.hips,Dh,gn,P),this.rot(o.hips,TW,gn,-r*(.035*e.drive+.135*e.load+.095*e.rail+.085*e.fold+.1*e.absorb)-.29*A*(T?.hand===0?1:-1)),this.rot(o.hips,k5,gn,.115*e.load+.073*e.rail+.07*e.absorb+.17*A))'],
-    ['L=.28+.54*e.crouch+.1*u+g', 'L=.26+.092*e.drive+.53*e.crouch+.105*e.load+.17*u+.21*e.fold-.066*e.extend+.088*e.absorb-.115*e.rebound-.04*e.rail+g'],
-    ['G=(.39+.1*e.crouch-.24*u-.21*x)*r-.35*e.slide', 'G=(.39+.105*e.crouch-.2*u-.24*x+.16*e.pop+.097*e.extend-.11*e.rail)*r-.35*e.slide-.32*e.bankLag-.18*e.counter'],
-    ['.62*An(.5,.71,c)*(1-An(.73,1,c))','.62*An(f-.05,f+.12,c)*(1-An(f+.12,.985,c))'],
+    ['const _=.085*u,T=', 'const T='],
+    ['const D=Math.min(1,e.crouch+g*.6*e.tuck),B=l.crouchDrop*(l.stance+(1-l.stance)*D)+_;ha.set((-.13*m+.12*p+.085*u)*r-.034*e.crouch,-B+.5*y,-.065-.112*D+.08*u),t.position.add(ha.applyQuaternion(gn)),t.updateWorldMatrix(!0,!0);const P=(.14+.89*u+.08*x)*r;o.hips&&this.rot(o.hips,Dh,gn,P),k5.set(Math.cos(P),0,-Math.sin(P));',
+      'BermudaMotion.skateBody(e,r,u,this.stridePhase,g,x,w,T);ha.set(e.along,-e.drop+.5*y,e.across),t.position.add(ha.applyQuaternion(gn)),t.updateWorldMatrix(!0,!0);const P=e.hipYaw;k5.set(Math.cos(P),0,-Math.sin(P)),o.hips&&(this.rot(o.hips,Dh,gn,P),this.rot(o.hips,TW,gn,e.hipRoll),this.rot(o.hips,k5,gn,e.hipBend));'],
+    ['const L=.28+.54*e.crouch+.1*u+g*(.3*e.tuck-.08)+.3*A-.5*m+.25*p-.15*b,G=(.39+.1*e.crouch-.24*u-.21*x)*r-.35*e.slide',
+      'const L=e.bend,G=e.twist'],
+    ['const it=1.3*r-this.twist-P,gt=-this.bend*.7+.12', 'const it=1.37*r-this.twist-P-.32*e.edge,gt=-this.bend*.78+.11-.16*e.hipBend'],
+    ['.62*An(.5,.71,c)*(1-An(.73,1,c))','.91*An(f+.04,f+.18,c)*(1-An(f+.18,.985,c))'],
     ['o=i*i*(3-2*i),r=o+(e.roll?.075*Math.sin(o*Math.PI):0)','o=BermudaMotion.flipArc(i),r=o+(e.roll?.057*Math.sin(o*Math.PI):0)'],
     ['E=An(0,.22,e.trick)*(1-An(.62,.95,e.trick))','E=An(0,.19,e.trick)*(1-An(.685,.89,e.trick))'],
     ['ml.front-.037*e.crouch+.05*x','ml.front-.037*e.crouch'],
     ['Ro.y+=y+E*l.flip.clearance+.066*x,co.y+=y+E*l.flip.clearance*(1-An(.65,.85,e.trick)),Ro.z+=M*l.flip.flick*x,k&&(co.z-=l.flip.scoop*w,co.x-=.055*w),e.flip===6&&(Ro.z+=.19*E,co.z-=.1*E)', 'Ro.y+=y,co.y+=y,e.trick>=0&&BermudaMotion.flickFeet(Ro,co,e,r,x,w,E)'],
     ['ut=V===0?M*x*.42:w*.25','ut=xt?M*x*.47:w*.29'],
-    ['+.12*x),xt.z+=Bt*.31*u*r*Math.cos(Math.PI*An(d,f,c))', '+.12*x+.34*(e.lean-e.bankLag)),BermudaMotion.skateHand(xt,e,r,Bt,g,u,An(d,f,c))'],
+    ['+.12*x),xt.z+=Bt*.31*u*r*Math.cos(Math.PI*An(d,f,c))', '+.12*x+.34*(e.lean-e.bankLag)),BermudaMotion.skateHand(xt,e,r,Bt,g,u,this.stridePhase)'],
     ['this.cam.yaw+=p*Math.min(1,t*(e.skateSpeed>1?2.4:.6))','this.cam.yaw+=p*BermudaMotion.damp(e.skateSpeed>1?2.45:.61,t)'],
     // Snowboard — curved unloading through edge changes, then pressure build-up.
     ['static channels=["reach","edge"', 'pressure=0;transfer=0;load=0;compact=0;open=0;angleTime=0;angleSpeed=0;lastSpin=0;lastFlip=0;static channels=["load","compact","open","pressure","transfer","reach","edge"'],

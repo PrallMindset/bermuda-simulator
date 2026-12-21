@@ -8,16 +8,21 @@ function snowChase(view, run, sample, x, y, aspect, seconds) {
   const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
   const ready = run.ready || run.countdown > 0;
   if (view.chase?.run !== run) {
-    view.chase = {run, smoothedHeight:h};
+    view.chase = {run, smoothedHeight:h, edge:0, compress:0, pace:0, rail:0};
     camera.fov = ready ? 61 : 65;
   }
   const state = view.chase;
-  const pace = clamp((run.speed - 12) / 26);
+  const pace = clamp((run.speed - 9) / 24);
   const steer = clamp(run.vx / Math.max(1, run.speed), -.76, .76);
+  const down = !ready && !run.air && !run.fall && run.rail<0;
+  state.edge += ((down ? run.control.edge : 0) - state.edge) * blend(6.7);
+  state.compress += ((down ? Math.max(run.control.tuck,run.charge) : 0) - state.compress) * blend(8);
+  state.rail += (Number(run.rail>=0) - state.rail) * blend(6);
+  state.pace += (pace - state.pace) * blend(4);
   const ahead = 12 + .34 * run.speed;
   const line = (Jo(s + ahead) - Jo(s - 2)) / (ahead + 2);
   view.follow += (line - view.follow) * blend(8);
-  view.turn += (steer - view.turn) * blend(6.6);
+  view.turn += (steer - view.turn) * blend(5.1);
   view.grid += ((Number(ready) || 0) - view.grid) * blend(5);
   view.kick += (run.settle * run.impact - view.kick) * blend(14);
 
@@ -31,17 +36,20 @@ function snowChase(view, run, sample, x, y, aspect, seconds) {
                      : clamp(grade * 1.22, -.45, .68);
   view.travel += (travel - view.travel) * blend(9.2);
   view.height += (clamp(clearance / 8) - view.height) * blend(6.5);
-  const orbit = air && run.grab ? (run.grab === 2 ? -.27 : .27) * view.height : 0;
+  const orbit = air && run.grab ? (run.grab === 2 ? -.42 : .42) * view.height : .27*state.rail;
   view.orbit += (orbit - view.orbit) * blend(5.2);
-  const yaw = Math.atan(view.follow + .61 * view.turn) - view.orbit;
+  // Lead the line at a change of edges. Follow the actual trajectory in air.
+  const yaw = Math.atan(view.follow + .74 * view.turn + .105 * state.edge) - view.orbit;
   const narrow = clamp(1.15 - aspect, 0, .75);
-  const back = 4.77 + 2.45 * narrow + .45 * pace + view.grid * Hs.gridBack
-    + .56 * view.height - .85 * Math.abs(view.orbit);
+  const back = 3.6 + 2.45 * narrow + .44 * state.pace + view.grid * (Hs.gridBack+1)
+    + 1.03 * view.height - .89 * Math.abs(view.orbit) - .29 * state.compress;
   const dx = -back * Math.sin(yaw);
   const ds = -back * Math.cos(yaw);
   state.smoothedHeight += (h - state.smoothedHeight) * blend(18);
-  const focus = y + .81 + clamp(state.smoothedHeight - h, -.28, .28) - .11 * view.kick;
-  const eye = focus + back * (.40 - .62 * view.travel) - .18 * view.kick;
+  const focus = y + .86 + clamp(state.smoothedHeight - h, -.26, .26) - .13 * view.kick
+    - .15*state.compress - .055*Math.abs(state.edge);
+  const eye = focus + back * (.32 + .13 * view.grid - .56 * view.travel + .09 * view.height)
+    - .23 * view.kick - .12 * state.compress;
 
   // Check the whole sight line so a ramp lip or bank cannot hide the board.
   let lift = 0;
@@ -54,17 +62,19 @@ function snowChase(view, run, sample, x, y, aspect, seconds) {
   view.safeEye = Math.max(lift, view.safeEye * Math.exp(-8 * dt));
   camera.position.set(x + dx, eye + view.safeEye, -s - ds);
   camera.aspect = aspect;
-  const fov = ready ? 61 : 59 + pace * 11 + (run.turbo ? 3 : 0) - 6 * Math.abs(view.orbit);
+  const fov = ready ? 61 : 57 + 15 * state.pace + 4*(pace-state.pace) + (run.turbo ? 5 : 0)
+    - 8 * Math.abs(view.orbit) - 3.4 * view.height;
   camera.fov += (fov - camera.fov) * blend(5.5);
   camera.updateProjectionMatrix();
 
   // Frame the rider a little higher during ascent, lower on the way down.
   // Compute the angular offset from vertical FOV so portrait keeps the same aim.
-  const framing = .064 - .093 * Math.max(0, view.travel)
-    - .058 * Math.min(0, view.travel) - .037 * view.kick;
-  camera.lookAt(x, focus, -s);
+  const framing = .099 - .105 * Math.max(0, view.travel)
+    - .064 * Math.min(0, view.travel) - .039 * view.kick;
+  const lead = .4 * state.edge / (1 + narrow);
+  camera.lookAt(x + lead * Math.cos(yaw), focus, -s + lead * Math.sin(yaw));
   camera.rotateX(Math.atan(2 * framing * Math.tan(camera.fov * Math.PI / 360)));
-  camera.rotateZ(clamp(-view.turn * .079 - .044 * (cl(s + 12) - view.follow), -.06, .06));
+  camera.rotateZ(clamp(-view.turn * .085 - .062 * state.edge - .044 * (cl(s + 12) - view.follow), -.095, .095));
 }
 
 export function improveCamera(source) {

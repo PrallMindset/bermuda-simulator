@@ -2,12 +2,9 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {z as rapier} from '../assets/rapier-DF-pmKUu.js';
-import {improveMotion} from '../assets/motion.js';
-import {improveSkate} from '../assets/skate-physics.js';
-import {improveSkateCamera} from '../assets/skate-camera.js';
 await rapier.init();
-const raw = readFileSync(new URL('../assets/index-CHTsBvHK.js', import.meta.url),'utf8');
-const code = improveSkateCamera(improveSkate(improveMotion(raw)));
+// Test exactly the module that the release loads.
+const code = readFileSync(new URL('../assets/bermuda-game.js', import.meta.url),'utf8');
 function part(start,end) {
   const i=code.indexOf(start), j=code.indexOf(end,i);
   assert(i>=0 && j>i,start);
@@ -104,10 +101,61 @@ for (const [angle,kind] of [[0,'50-50 Grind'],[.47,'Boardslide'],[-.48,'Boardsli
   assert(!p.grind.edge && !p.grounded);
   assert(game.combo.sum>100 && game.combo.entries[0].name===kind);
 }
-const start=setup({speed:0});
-for(let i=0;i<120;i++)start.tick({},0,1);
-console.log('Pushes, speed after 2 seconds',start.p.pushes,start.p.skateSpeed.toFixed(2));
-assert(start.p.skateSpeed>8 && start.p.skateSpeed<11);
-for(let i=0;i<120;i++)start.tick({},0,-1);
-assert(start.p.skateSpeed<.1);
+const start=setup({speed:0,z:0});
+start.tick({},0,1);
+assert(start.p.pos.z>.01);
+for(let i=1;i<60;i++)start.tick({},0,1);
+assert(start.p.skateSpeed>9.6 && start.p.skateSpeed<10.8);
+for(let i=60;i<120;i++)start.tick({},0,1);
+console.log('Pushes, m/s and m after 2 seconds',start.p.pushes,start.p.skateSpeed.toFixed(2),start.p.pos.z.toFixed(2));
+assert(start.p.skateSpeed>12 && start.p.skateSpeed<=13.4 && start.p.pos.z>18);
+for(let i=0;i<60;i++)start.tick({},0,-1);
+assert(start.p.skateSpeed<.1 && start.p.braking===1);
+function turn(speed) {
+  const {p,tick}=setup({x:-15,z:-20,speed});
+  for(let i=0;i<30;i++)tick({lt:true},1);
+  const angle=-p.skateDir*180/Math.PI;
+  for(let i=0;i<10;i++)tick({lt:true});
+  assert(Math.abs(p.steer)<.02 && Math.abs(p.skateDir-p.facing)<.02);
+  return angle;
+}
+const slow=turn(3), fast=turn(12);
+assert(slow>85 && slow<100 && fast>55 && fast<65);
+// No false wall hit on level pavement, even during a tight sustained skid.
+const slide=setup({x:-12,z:-10,speed:12});
+for(let i=0;i<80;i++) {
+  slide.tick({y:true},1,1);
+  assert(slide.p.slide && !slide.p.blocked && slide.p.speed>3);
+}
+assert(slide.p.skateSpeed<5);
+// X can be tapped slightly before release and still trigger the kickflip.
+const queued=setup({x:-8});
+for(let i=0;i<25;i++)queued.tick({a:i<22,x:i===13});
+assert.equal(queued.game.skateTricks.kind,'kickflip');
+const line=setup({x:-10});
+for(let i=0;i<32;i++)line.tick({a:i<22});
+for(let i=0;i<6;i++)line.tick({},1);
+assert(line.p.skateDir<-.075 && line.p.airSpin===0);
+const target=line.p.skateDir;
+for(let i=0;i<8;i++)line.tick({rt:true},-1);
+assert(line.p.skateDir===target && line.p.airSpin===0);
+// Whole circles on a clear floor used to register zero-speed frames.
+for(let start=1;start<=8;start++){
+  const {p,tick}=setup({x:-30,z:-30,angle:start*.514,speed:9});
+  for(let k=0;k<900;k++){
+    tick({},.64+.23*Math.sin(k*.037),.67);
+    assert(p.speed >= .6*p.skateSpeed, 'Unexpected stop on level ground');
+  }
+}
+// Glancing off a facade redirects the board along its tangent. The checked
+// follow-up sweep for flat contacts must never advance through a wall.
+physics.addBox(-35,1,1,.05,1,15);
+physics.step();
+const wall=setup({x:-36,z:-8,speed:9,angle:.5});
+for(let i=0;i<60;i++){
+  wall.tick({lt:true});
+  assert(wall.p.pos.x < -35.39);
+}
+assert(wall.p.skateSpeed>7 && Math.abs(wall.p.skateDir)<.1);
+console.log('Half-second carve at 3 and 12 m/s (deg), wall exit m/s',slow.toFixed(1),fast.toFixed(1),wall.p.skateSpeed.toFixed(2));
 physics.world.free();

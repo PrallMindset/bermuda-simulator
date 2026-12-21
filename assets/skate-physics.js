@@ -1,7 +1,7 @@
 // The city uses a 60 Hz kinematic character controller. Keep the existing
 // collision world, input mapping, combo system and network snapshot format.
 function createSkateRide() {
-  const gravity = 19.8;
+  const gravity = 21.6;
   const clamp = (x, min=0, max=1) => Math.min(max, Math.max(min, x));
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
   const ease = (x, rate, dt) => x * (1 - Math.exp(-rate * dt));
@@ -62,6 +62,109 @@ function createSkateRide() {
     const rolling = Math.abs(angle) < .035 ? 0 : Math.sin(angle);
     return -gravity * rolling * (angle > 0 ? .73 : .84);
   }
+  // The foot push follows the actual animation contact window. At the start
+  // of a stroke, carry a small part of the rider's weight onto the front
+  // truck immediately. The remainder arrives when the back foot hits ground.
+  function push(p, v, dt) {
+    if (p.pushT <= 0) {
+      p.pushT = $t.pushTime;
+      p.pushes++;
+      const kick = Math.min($t.max-v, $t.pushKick * Math.max(.19,1-(v/$t.max)**2));
+      const start = kick * .21;
+      p.kick = kick - start;
+      v += start;
+    }
+    const last = p.pushT;
+    p.pushT = Math.max(0,last-dt);
+    return v + p.kick * (r4(p.pushT)-r4(last));
+  }
+
+  function roll(p, input, dt, wasSliding) {
+    const cfg = $t.handling, x = input.moveX, y = input.moveY;
+    const coast = !!input.btn?.lt;
+    const power = input.btn?.y && !p.grind.cooldown && !p.manual && !p.crouching && !p.popV;
+    const side = Math.abs(x) > (wasSliding ? .27 : .42);
+    const brake = !p.crouching && !p.manual ? Math.max(clamp((-y-.28)/.65),power && y<=.3 ? 1 : 0) : 0;
+    let v = p.skateSpeed;
+    const forward = !coast && y>.26;
+    if (power && side && v>(wasSliding ? 1.2 : cfg.skidMin)) {
+      p.slide = true;
+      p.skidStart = !wasSliding;
+      p.slideSide = x>0 ? -1 : 1;
+    }
+    p.recover = Math.max(0,p.recover-dt);
+    p.landingYaw *= Math.exp(-14*dt);
+    const gain = sampleSlope(p,dt);
+    const pushing = forward || (!coast && v>$t.thps.autoFrom);
+    const tuck = p.crouching && pushing;
+    const canPush = !coast && !brake && !p.slide && !p.manual && !p.crouching && !p.popV;
+    if (!canPush) p.pushT=0;
+    else if (p.pushT || (pushing && !p.recover && v < $t.max*(forward?.955:.55)))
+      v = push(p,v,dt);
+    if (tuck) v += clamp((1-v/($t.max+1.35))*2) * $t.thps.crouchAccel * dt;
+    const pace = clamp(v/$t.max);
+    // Holding forward through a speed check now produces a short carve drift.
+    // Pull back for a full stop. Grind lock always takes priority on a rail.
+    const drag = p.slide ? $t.slide*(forward?.49:1)*(.68+.48*pace) : $t.thps.brake*brake;
+    p.braking = p.slide ? (forward?.55:1) : brake;
+    v -= dt*(drag + $t.roll + $t.drag*v*v*(tuck?.5:1));
+    v += gain*dt;
+    // Don't rotate by 180 degrees if an uphill gradient momentarily beats
+    // the initial kick. The next stroke can start as soon as the foot returns.
+    v = clamp(v,0,$t.top);
+
+    // Two time scales: turn the front truck with the stick, then bring the
+    // velocity onto that heading. The tail slides farther at high speed.
+    const target = clamp(x/.94,-1,1);
+    const rate = !target ? cfg.centerRate : p.steer*target<0 ? 31 : cfg.steerRate-6*pace;
+    p.steer += ease(target-p.steer,rate,dt);
+    const yaw = $t.turn + ($t.turnFast-$t.turn)*pace;
+    const turn = p.manual ? .62 : p.slide ? cfg.skidTurn : tuck ? .89 : 1;
+    if (v>.1 || (target && !brake)) p.facing -= p.steer*yaw*turn*dt;
+    const grip = p.slide ? cfg.slideGrip+(1-pace)*4 : cfg.grip+(1-pace)*19;
+    const slip = clamp(wrap(p.facing-p.skateDir),-.52,.52);
+    p.skateDir = p.facing-slip*Math.exp(-grip*dt);
+    if (!p.slide) v -= v * cfg.scrub*dt*pace*p.steer**2;
+    p.airTurnT = p.spinRate = 0;
+    return v;
+  }
+
+  // Rapier can occasionally return a zero horizontal step on perfectly flat
+  // ground when the capsule is exactly at its skin offset. Retry only if all
+  // reported contacts are floor, the road continues at the same height and a
+  // sweep of the whole capsule clears the missing part of the movement.
+  function movement(p, controller) {
+    const step = controller.computedMovement(), wish = p.move;
+    if (!p.grounded || Math.abs(step.y)>.01 || Math.abs(p.grade)>.035 ||
+        step.x**2+step.z**2 >= .81*(wish.x**2+wish.z**2)) return step;
+    const count = controller.numComputedCollisions();
+    if (!count) return step;
+    for (let i=0; i<count; i++)
+      if (controller.computedCollision(i).normal1.y < .99) return step;
+    const physics=p.physics, probe=p.rayFrom;
+    probe.x=p.pos.x+wish.x; probe.y=p.feetY+.1; probe.z=p.pos.z+wish.z;
+    const gap=physics.castRay(probe,p.rayDown,.15);
+    if (Math.abs(gap-.12)>.009) return step;
+    probe.x=wish.x; probe.y=step.y; probe.z=wish.z;
+    if (physics.world.castShape(p.pos,physics.upright,probe,physics.playerCollider.shape,
+        .005,1,true,undefined,undefined,physics.playerCollider,physics.ignoreBody??undefined))
+      return step;
+    step.x=wish.x; step.z=wish.z;
+    return step;
+  }
+
+  // On a glancing hit, point the wheels down the available path instead of
+  // losing speed against the same fence or facade on every simulation step.
+  function deflect(p, step, wish, actual, speed) {
+    if (wish<.003 || actual < wish*.34 || actual > wish*.995 || Math.abs(step.y)>.025 ||
+        !p.grounded || speed<1) return speed;
+    const contact = wrap(Math.atan2(step.x,step.z)-p.skateDir);
+    if (Math.abs(contact)<.075 || Math.abs(contact)>1.24) return speed;
+    const steer = contact*.76;
+    p.skateDir += steer;
+    p.facing += steer;
+    return speed*(1-.28*Math.sin(contact)**2);
+  }
   function launch(p, speed) {
     const angle = clamp(p.takeoffGrade-.055,0,.62);
     const up = Math.min(4.45, speed * Math.sin(angle) * .92);
@@ -74,11 +177,18 @@ function createSkateRide() {
 
   function rotate(p, input, dt) {
     const buttons = input.btn, cfg = $t.thps;
-    p.steer = 0;
-    const turn = buttons?.rt ? 0 : input.moveX;
-    p.airTurnT = Math.abs(turn)>.3 ? p.airTurnT+dt : 0;
+    p.steer = p.braking = 0;
+    const turn = buttons?.rt || buttons?.x ? 0 : input.moveX;
+    p.airTurnT = Math.abs(turn)>.5 ? p.airTurnT+dt : 0;
     const shoulder = Number(!!buttons?.rb) - Number(!!buttons?.lb);
-    const drive = turn * clamp((p.airTurnT-cfg.spinDelay)/.1) + shoulder*cfg.spinFast;
+    // Let a short tap or light analog input correct the approach to a rail.
+    // Only a committed turn builds spin. A flick or grab chooses a trick
+    // without pulling the landing line sideways.
+    const commit = clamp((p.airTurnT-cfg.spinDelay)/.1);
+    const steer = shoulder ? 0 : turn * (1-commit) * .84 * dt;
+    p.skateDir -= steer;
+    p.facing -= steer;
+    const drive = turn * commit + shoulder*cfg.spinFast;
     let rate = drive * $t.airSpin;
     // Once the stick is released, settle into the nearest rideable half-turn
     // only if the skater already has enough angular momentum to reach it.
@@ -171,14 +281,14 @@ function createSkateRide() {
     p.skateSpeed=p.speed=speed;
     p.skateDir=p.facing=yaw;
     p.grade=Math.atan(e.dy*rail.dir);
-    p.pushT=p.steer=p.landingYaw=p.spinRate=p.airTurnT=p.blocked=p.popSpeed=p.takeoffGrade=0;
+    p.pushT=p.steer=p.braking=p.landingYaw=p.spinRate=p.airTurnT=p.blocked=p.popSpeed=p.takeoffGrade=0;
     p.grounded=true; p.state='idle';
     p.vel.x=dx*speed; p.vel.z=dz*speed; p.vel.y=0;
     p.pos.x=target.x; p.pos.y=target.y; p.pos.z=target.z;
     p.physics.playerBody.setNextKinematicTranslation(p.pos);
     return true;
   }
-  return {gravity, charge, grab, sampleSlope, launch, rotate, land, grind};
+  return {gravity, charge, grab, roll, movement, deflect, launch, rotate, land, grind};
 }
 
 export function improveSkate(source) {
@@ -192,25 +302,27 @@ export function improveSkate(source) {
     if (i<0 || j<=i || j-i>limit) throw Error('Skate block changed: '+from);
     edit(source.slice(i,j),text);
   }
-  edit('class uY{','const SkateRide=('+createSkateRide.toString()+')();class uY{takeoffGrade=0;lipGrace=0;queuedPop=0;');
-  edit('resetRide(){this.grind.edge=null','resetRide(){this.takeoffGrade=this.lipGrace=this.queuedPop=this.grind.yaw=this.grind.balance=0,this.grind.edge=null');
-  edit('pushKick:2.8,handling:', 'pushKick:3.72,handling:');
-  edit('pushTime:.6,max:10,top:17','pushTime:.52,max:10.8,top:17');
-  edit('charge:.65,autoFrom:1.2,crouchAccel:2.2','charge:.48,autoFrom:1.2,crouchAccel:2.85');
-  edit('ollieMin:.8,ollieMax:2.1','ollieMin:.68,ollieMax:1.68');
-  edit('turn:2.8,turnFast:1.5','turn:2.95,turnFast:1.68');
-  edit('this.kick=Math.min(s.max-n,s.pushKick*Math.max(.15,1-n/s.max))',
-       'this.kick=Math.min(s.max-n,s.pushKick*Math.max(.24,1-(n/s.max)**2))');
-  edit('else b&&!this.recover&&n<s.max-.4','else b&&!this.recover&&n<s.max*(t.moveY>.3?.96:.77)');
-  edit('n+=this.slopeAccel()*e','n+=SkateRide.sampleSlope(this,e)*e');
+  edit('class uY{','const SkateRide=('+createSkateRide.toString()+')();class uY{braking=0;takeoffGrade=0;lipGrace=0;queuedPop=0;');
+  edit('resetRide(){this.grind.edge=null','resetRide(){this.braking=this.takeoffGrade=this.lipGrace=this.queuedPop=this.grind.yaw=this.grind.balance=0,this.grind.edge=null');
+  edit('pushKick:2.8,handling:{steerRate:10,centerRate:15,scrub:.075,skidMin:2.3,skidTurn:.48',
+       'pushKick:5.35,handling:{steerRate:24,centerRate:29,scrub:.095,skidMin:2.3,skidTurn:1.18');
+  edit('slideGrip:3.8,grip:19},push:{plant:.29,release:.64','slideGrip:6.7,grip:22},push:{plant:.22,release:.6');
+  edit('pushTime:.6,max:10,top:17','pushTime:.46,max:13.4,top:19');
+  edit('charge:.65,autoFrom:1.2,crouchAccel:2.2,brake:9','charge:.36,autoFrom:1.8,crouchAccel:6.2,brake:14.5');
+  edit('ollieMin:.8,ollieMax:2.1','ollieMin:.71,ollieMax:1.99');
+  edit('turn:2.8,turnFast:1.5','turn:4.05,turnFast:2.28');
+  edit('roll:.22,drag:.004,brake:7,slide:9','roll:.16,drag:.0027,brake:7,slide:11.8');
+  edit('thps:{buffer:.15','thps:{buffer:.21');
   edit('const e=this.vel.y;return(e+Math.sqrt(e*e+2*qt.gravity*t))/qt.gravity',
        'const e=this.vel.y,g=SkateRide.gravity;return(e+Math.sqrt(e*e+2*g*t))/g');
   block('stepGrind(t,e){const s=this.grind','stepSkate(t,e){const s=$t','',1600);
   edit('if(this.slide=this.skidStart=!1,this.stepGrind(!!t.btn?.y,e))return;',
        'if(this.slide=this.skidStart=!1,SkateRide.grind(this,t,e))return;this.grind.yaw=(this.grind.yaw||0)*Math.exp(-20*e);');
-  edit('m=!!t.btn?.y&&t.moveY<=.3','m=!!t.btn?.y&&!this.grind.cooldown&&t.moveY<=.3');
-  block('}else{this.steer=0;const g=t.btn??{};this.airTurnT=', 'this.move.x=this.vel.x*e,this.move.z=this.vel.z*e,this.move.y=this.vel.y*e-.5*h*e*e',
-    '}else SkateRide.rotate(this,t,e);if(this.popV>0&&(this.grounded||this.lipGrace))n=SkateRide.launch(this,n);this.popV=0;this.vel.x=Math.sin(this.skateDir)*n;this.vel.z=Math.cos(this.skateDir)*n;const h=SkateRide.gravity;',1100);
+  block('const l=s.handling;if(this.grounded){const g=!!t.btn?.lt', 'this.move.x=this.vel.x*e,this.move.z=this.vel.z*e,this.move.y=this.vel.y*e-.5*h*e*e',
+    'if(this.grounded)n=SkateRide.roll(this,t,e,r);else SkateRide.rotate(this,t,e);if(this.popV>0&&(this.grounded||this.lipGrace))n=SkateRide.launch(this,n);this.popV=0;this.vel.x=Math.sin(this.skateDir)*n;this.vel.z=Math.cos(this.skateDir)*n;const h=SkateRide.gravity;',3200);
+  edit('this.blocked=0;const g=o&&d.y>0?', 'this.blocked=0;n=SkateRide.deflect(this,d,f,u,n);const g=o&&d.y>0?');
+  edit('const d=c.computedMovement();this.grounded=c.computedGrounded()&&this.vel.y<=0',
+       'const d=SkateRide.movement(this,c);this.grounded=c.computedGrounded()&&this.vel.y<=0');
   edit('this.vel.y>0?c.disableSnapToGround():c.enableSnapToGround(qt.stepHeight)',
        'this.vel.y>0?c.disableSnapToGround():c.enableSnapToGround(this.grounded?qt.stepHeight:.065)');
   block('const g=this.facing-this.skateDir,m=Math.atan2','}this.state=this.grounded?"idle":this.vel.y>0?',
