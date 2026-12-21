@@ -10,18 +10,18 @@ class StagePerformance {
       return null;
     }
   }
-  static forAvatar(avatar, tracks) {
+  static forAvatar(avatar, tracks, heading=0) {
     const pair = tracks?.[avatar.current];
     if (!pair) return null;
     const bones=Runway.names.map(name=>avatar.model.getObjectByName(name));
     if (bones.some(b=>!b)) return null;
-    return new StagePerformance(avatar,bones,pair);
+    return new StagePerformance(avatar,bones,pair,heading);
   }
-  constructor(avatar,bones,pair) {
+  constructor(avatar,bones,pair,heading) {
     this.bones=bones;
     this.previous=bones.map(b=>b.quaternion.clone());
     this.heightScale=avatar.root.getWorldScale(new S()).y/bones[0].parent.getWorldScale(new S()).y;
-    this.yaw=avatar.current==='dancer2'?1.18:0;
+    this.yaw=heading+(avatar.current==="dancer2"?1.18:0);
     this.cos=Math.cos(this.yaw);
     this.sin=Math.sin(this.yaw);
     this.queue=Object.entries(pair).map(([name,samples])=>{
@@ -97,7 +97,7 @@ export function improveUpstairs(source) {
   replace('stageRadius:1.2,roomHeight:3.3','stageRadius:1.77,roomHeight:3.3');
   replace('const K4=new S;class X4{',StagePerformance.toString()+'\nconst K4=new S;class X4{');
   replace('let e=this.cast.models.filter(i=>Nu(i));','const program=this.poles.length?StagePerformance.load():null;let e=this.cast.models.filter(i=>Nu(i));');
-  replace('const d=this.poles[i];c.pole={...d,a:this.random()', 'const d=this.poles[i];c.stage=StagePerformance.forAvatar(r,await program);c.pole={...d,a:this.random()');
+  replace('const d=this.poles[i];c.pole={...d,a:this.random()', 'const d=this.poles[i];c.stage=StagePerformance.forAvatar(r,await program,d.clubYaw);c.pole={...d,a:this.random()');
   replace('n.club?.restore(),n.knock.active||qn(n.avatar.root)', 'n.stage?.restore(),n.club?.restore(),n.knock.active||qn(n.avatar.root)');
   replace('stepPole(t,e){const s=t.pole,i=t.src;', 'stepPole(t,e){if(t.stage)return t.stage.step(t,e);const s=t.pole,i=t.src;');
   replace('afterPole(t,e){const s=t.pole,i=t.src.pos.y', 'afterPole(t,e){if(t.stage)return t.stage.apply(t.avatar);const s=t.pole,i=t.src.pos.y');
