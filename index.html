@@ -491,7 +491,7 @@
          Das HUD wird für eine Querformat-Fläche (--hud-w, aus HUD.portraitWidth) gesetzt und als Ganzes auf die Bildbreite verkleinert (--hud-k). */
       body.touch-portrait { --game-h: calc(100vw * 9 / 16); }
       body.touch-portrait canvas#game, body.touch-portrait canvas#trails { height: var(--game-h); }
-      body.touch-portrait #hud { inset: auto; left: 0; top: 0; width: var(--hud-w, 760px); height: calc(var(--hud-w, 760px) * 9 / 16); transform: scale(var(--hud-k, 0.5)); transform-origin: 0 0; overflow: hidden; }
+      body.touch-portrait #hud, body.touch-portrait #skatehud { inset: auto; left: 0; top: 0; width: var(--hud-w, 760px); height: calc(var(--hud-w, 760px) * 9 / 16); transform: scale(var(--hud-k, 0.5)); transform-origin: 0 0; overflow: hidden; }
       body.touch-portrait #gta { --g: 0.5px; }
       body.touch-portrait #touchpad { top: var(--game-h); height: auto; background: var(--caustic) center / 420px, linear-gradient(180deg, #4a35e6 0%, #2b34d9 45%, #15178c 100%); background-blend-mode: soft-light, normal; border-top: 4px solid #f2f7ff; box-shadow: 0 -3px 0 #2b34d9, 0 -10px 24px rgba(25, 200, 230, 0.35); pointer-events: auto; }
       body.touch-portrait #touchpad .tp-brand { display: block; position: absolute; left: 50%; top: 10px; transform: translateX(-50%) skewX(-10deg); padding: 6px 26px 8px; border-radius: 0 0 18px 18px; background: #0b0f2a; border: 3px solid #f2f7ff; border-top: 0; font: italic 900 34px/1 'Arial Black', sans-serif; letter-spacing: 0.04em; color: #fff; background-clip: padding-box; text-shadow: 0 0 10px rgba(25, 200, 230, 0.9); }
@@ -617,11 +617,13 @@
     </style>
     <link rel="icon" href="data:," />
     <script src="/bermuda-simulator/assets/stop-displays.js?v=1x2-1"></script>
-    <link rel="modulepreload" crossorigin href="/bermuda-simulator/assets/motion.js?v=3">
+    <link rel="modulepreload" crossorigin href="/bermuda-simulator/assets/motion.js?v=4">
+    <link rel="modulepreload" crossorigin href="/bermuda-simulator/assets/skate-physics.js?v=1">
+    <link rel="modulepreload" crossorigin href="/bermuda-simulator/assets/skate-camera.js?v=1">
     <link rel="modulepreload" crossorigin href="/bermuda-simulator/assets/snow-physics.js?v=2">
     <link rel="modulepreload" crossorigin href="/bermuda-simulator/assets/snow-camera.js?v=1">
     <link rel="modulepreload" crossorigin href="/bermuda-simulator/assets/snow-trails.js?v=1">
-    <script type="module" crossorigin src="/bermuda-simulator/assets/bartu-start.js?v=snowride2"></script>
+    <script type="module" crossorigin src="/bermuda-simulator/assets/bartu-start.js?v=skatepark3"></script>
     <link rel="modulepreload" crossorigin href="/bermuda-simulator/assets/rapier-DF-pmKUu.js">
   </head>
   <body>
