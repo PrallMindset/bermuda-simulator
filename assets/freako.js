@@ -1,3 +1,4 @@
+import {actors} from './lane-cast.js';
 import {beer,crateBeer} from './boentert.js';
 export {beer,crateBeer};
 import {deck} from './pin-deck.mjs';
@@ -11,7 +12,7 @@ export function address(house,spread){
     size:[16,29],theme:'cafe',extra:'',width:width*6/13,eaves,
     colors:{wood:'#a86231',floor:'#daa457',accent:'#ff6024',wall:'#073529'}};
 }
-export function attach(T,meta,index,ground,street,rooms,addBox,spots,roomY,artURL,frontURL,hallURL,rollURL,strikeURL,lightURL,standURL,beerURL){
+export function attach(T,meta,index,ground,street,rooms,addBox,spots,roomY,artURL,frontURL,hallURL,rollURL,strikeURL,lightURL,standURL,beerURL,loadActor){
   const green=0x06392e,orange=0xe44c19,gold=0xf6b64e,ivory=0xffedc4,black=0x151617;
   const mats=new Map(),unit=new T.BoxGeometry(),round=new T.SphereGeometry(1,16,12);
   // Per-vertex shading keeps the same material response with street or club lighting.
@@ -60,7 +61,7 @@ export function attach(T,meta,index,ground,street,rooms,addBox,spots,roomY,artUR
     const map=new T.TextureLoader().load(url);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
     return new T.MeshBasicMaterial({map,toneMapped:false})
   }
-  const mural=photo(frontURL),lounge=photo(hallURL);
+  const mural=photo(frontURL);
   function slice(parent,material,x,y,z,width,height,lt,rt,lb,rb,top,bottom){
     const geo=new T.PlaneGeometry(width,height,32,32),uv=geo.attributes.uv;
     for(let i=0;i<uv.count;i++){
@@ -258,7 +259,46 @@ export function attach(T,meta,index,ground,street,rooms,addBox,spots,roomY,artUR
   box(root,0x0b1614,0,.42,-19.85,15.9,.86,.27);
   box(root,0x075542,0,2.56,-19.68,15.9,3.45,.2);
   box(root,0x72db88,0,1.98,-19.51,15.9,.044,.08);
-  slice(root,lounge,0,2.58,-19.44,15.92,3.55,168,809,168,809,120,289);
+  // One high resolution lanePanel panel per lane, with real raised edges.
+  function lanePanel(lane){
+    const c=document.createElement('canvas');c.width=768;c.height=1344;
+    const g=c.getContext('2d');
+    function gradient(y,end,stops){
+      const gr=g.createLinearGradient(0,y,0,end);
+      stops.forEach(([p,color])=>gr.addColorStop(p,color));return gr
+    }
+    function halo(x,y,r,col){
+      const h=g.createRadialGradient(x,y,0,x,y,r);h.addColorStop(0,col);h.addColorStop(1,'transparent');
+      g.fillStyle=h;g.fillRect(x-r,y-r,r*2,r*2);
+    }
+    function poly(points,fill,edge,width=4){
+      g.beginPath();for(const p of points)g.lineTo(...p);g.closePath();g.fillStyle=fill;g.fill();
+      if(edge){g.lineWidth=width;g.strokeStyle=edge;g.stroke()}
+    }
+    const brass=gradient(220,780,[[0,'#88552b'],[.18,'#ffec97'],[.4,'#b17f3e'],[.8,'#ffdf84'],[1,'#975123']]);
+    g.fillStyle=gradient(0,840,[[0,'#031913'],[.4,'#073124'],[.9,'#07603f'],[1,'#12cc83']]);g.fillRect(0,0,768,850);
+    halo(384,413,340,'#0dac6877');
+    if(lane%2===0)poly([[230,221],[384,279],[538,221],[384,707]],brass,'#ffdc87');
+    halo(384,397,124,'#ff9437');
+    const r=lane%2?70:102;
+    poly(Array.from({length:8},(_,i)=>[384+Math.cos(i*Math.PI/4)*(i%2?r*.29:r),397+Math.sin(i*Math.PI/4)*(i%2?r*.29:r*1.25)]),'#ff5015','#ffd881',6);
+    halo(384,396,39,'#fffbea');
+    g.fillStyle='#12211b';g.fillRect(0,844,768,500);
+    for(let i=0;i<768;i+=32){
+      g.fillStyle=gradient(844,1344,[[0,'#ffbd50'],[.42,'#74562d'],[1,'#ce8e44']]);g.fillRect(i,844,9,500);
+      g.fillStyle='#ffe2a8';g.fillRect(i,844,2,500);
+    }
+    g.shadowColor='#080700';g.shadowBlur=23;g.shadowOffsetY=18;
+    poly([[75,914],[693,914],[384,1290]],gradient(910,1300,[[0,'#ff8b23'],[.56,'#ec4d09'],[1,'#ae2805']]),'#ffcb69',7);
+    g.shadowBlur=0;g.shadowOffsetY=6;g.shadowColor='#a93a0f';
+    g.font='italic 900 124px Georgia';g.textAlign='center';g.fillStyle='#fff0c1';g.fillText('0'+lane,384,1085);
+    const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;
+    mesh(root,new T.PlaneGeometry(2.002,3.5),new T.MeshBasicMaterial({map:tex,toneMapped:false}),2*(lane-4),2.56,-19.44);
+  }
+  for(let i=1;i<=7;i++)lanePanel(i);
+  for(const [y,color,h] of [[2.124,0x88ffca,.029],[2.074,0xe29236,.044],[.846,0xff963a,.035]])
+    box(root,new T.MeshBasicMaterial({color,toneMapped:false}),0,y,-19.39,14,h,.08);
+
   for(let i=0;i<7;i++){
     const x=(i-3)*2;
     box(root,0x020606,x,.81,-19.34,2,.052,.25);
@@ -336,13 +376,13 @@ export function attach(T,meta,index,ground,street,rooms,addBox,spots,roomY,artUR
   const ball=new T.Mesh(sphere,gloss(T,true));
   rig.add(ball);reflections(boardMesh,pins,ball);
   const guide=new T.Group();
-  const dot=new T.Mesh(new T.CircleGeometry(.032,12),new T.MeshBasicMaterial({color:0x322247}));
-  for(let i=1;i<=21;i++){
-    const m=dot.clone();m.rotation.x=-Math.PI/2;m.position.set(0,.005,-i*.78);guide.add(m);
+  const dot=new T.Mesh(new T.CircleGeometry(.048,20),new T.MeshBasicMaterial({color:0x00ffdf,toneMapped:false}));
+  for(let i=1;i<=29;i++){
+    const m=dot.clone();m.rotation.x=-Math.PI/2;m.position.set(0,.018,-i*.6);m.scale.y=2.7;guide.add(m);
   }
   rig.add(guide);guide.visible=false;ball.bowlingGuide=guide;
     const lane=new BowlingSession(rig,pins,ball,new T.PerspectiveCamera(54,1,.025,65),new T.Vector3());
-    lane.bowler=bowler(T,rig,group,box,oval,beerURL);
+    lane.bowler=actors(T,rig,beerURL,loadActor,cast);
     lane.shadow=mesh(rig,new T.PlaneGeometry(.4,.36),shadowMat,0,.004,-.16);lane.shadow.rotation.x=-Math.PI/2;
     lane.bodyShade=mesh(rig,new T.PlaneGeometry(1.42,1.21),shadowMat,0,.004,1);lane.bodyShade.rotation.x=-Math.PI/2;lane.bodyShade.visible=false;
     lane.preload=preload;lane.sounds=sounds;lane.number=4+offset/2;
@@ -363,128 +403,6 @@ export function attach(T,meta,index,ground,street,rooms,addBox,spots,roomY,artUR
 
   batch(room);batch(front);
   return {meta,room,lanes,inside:pose(0,-2.14,Math.PI),outside:pose(0,1.3),toilets:[],board:null,bouncer:null,bartender:null,wander:null,pong:null};
-}
-// Local skeleton. The sliding foot stays planted through release.
-function bowler(T,root,group,box,oval,url){
-  const rig=group(root),body=group(rig),dark=0x1d1b20,shirt=0xf8e8ce,skin=0xbc7751;
-  rig.visible=false;
-  const V=(x,y,z)=>new T.Vector3(x,y,z),up=V(0,1,0);
-  function limb(color,w){
-    const part=oval(rig,color,0,0,0,w,1,w);
-    return (a,b)=>{
-      const d=b.clone().sub(a);
-      part.position.copy(a).lerp(b,.5);part.scale.y=d.length()/2+w*.57;
-      part.quaternion.setFromUnitVectors(up,d.normalize());
-    };
-  }
-  oval(body,dark,0,0,0,.226,.159,.171);
-  const cut=new T.LatheGeometry([[.04,0],[.04,.205],[.08,.207],[.103,.219],[.119,.229],[.13,.218],[.149,.229],[.22,.232],[.4,.258],[.49,.266],[.54,.249],[.58,.196],[.603,.147],[.605,0]].map(v=>new T.Vector2(v[1],v[0])),32);
-  const cloth=[];
-  for(let i=0;i<cut.attributes.position.count;i++){
-    const n=cut.attributes.normal.getX(i),h=cut.attributes.position.getY(i),v=.66+.25*n+.1*Math.sin(50*h+4*n);
-    cloth.push(v,v*.986,v*.92);
-  }
-  cut.setAttribute('color',new T.Float32BufferAttribute(cloth,3));
-  const top=new T.Mesh(cut,new T.MeshBasicMaterial({color:shirt,vertexColors:true}));top.scale.z=.72;body.add(top);
-  oval(body,dark,0,.077,0,.223,.058,.157);
-  oval(body,shirt,0,.596,0,.135,.062,.123);
-  const head=group(body,0,.781,0);
-  oval(head,skin,0,0,0,.14,.181,.144);
-  oval(head,0x3c271d,0,.025,.052,.149,.148,.118);
-  oval(head,0x452a17,0,-.115,-.047,.132,.087,.109);
-  oval(head,dark,0,.127,0,.317,.022,.315);
-  oval(head,dark,0,.197,0,.188,.139,.184);
-  oval(head,0x4e3e32,0,.153,0,.189,.03,.19);
-  const hat=head.children.slice(3);
-  const beard=head.children[2];
-  const cap=oval(head,0x972d21,0,.119,0,.158,.115,.172);
-  const visor=oval(head,0x972d21,0,.094,-.14,.146,.018,.118);
-  const pony=oval(head,0x512916,0,-.055,.16,.098,.208,.082);
-  const bottle=beer(T,url);rig.add(bottle);bottle.visible=false;
-  const sipHand=V(0,0,0);
-  function drink(t,level){
-    const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
-    const up=smooth(t/.73)*(1-smooth((t-1.77)/.72)),tip=smooth((t-.72)/.39)*(1-smooth((t-1.45)/.34));
-    const sway=.009*level*Math.sin(3*t);
-    const hip=V(-.245+sway,.97,2.9);
-    body.position.copy(hip);body.rotation.x=.045*up;body.rotation.z=-sway;
-    head.rotation.x=.15*up+.33*tip;
-    const shoulder=hip.clone().add(V(0,.54,0).applyQuaternion(body.quaternion));
-    const mouth=V(0,-.075,-.167).applyQuaternion(head.quaternion).add(head.position).applyQuaternion(body.quaternion).add(hip);
-    const lip=V(.299,1.53,-.34).add(hip.clone().setY(0)).lerp(mouth,up);
-    bottle.visible=true;
-    bottle.rotation.set(.16+1.12*up+.62*tip+.045*tip*Math.sin(19*t),-.21*up,.19*up);
-    bottle.scale.setScalar(1.19);
-    bottle.position.copy(lip).sub(V(0,.26*1.19,0).applyQuaternion(bottle.quaternion));
-    bottle.rotateY(1.02);sipHand.copy(bottle.position).add(V(.013,.18,.018).applyQuaternion(bottle.quaternion));
-    limbs[0](0,0,hip,shoulder,true);limbs[1](0,0,hip,shoulder,true);
-  }
-  oval(head,skin,0,-.024,-.142,.028,.03,.028);
-  oval(head,0x572c26,0,-.075,-.151,.034,.009,.009);
-  box(head,0x231914,0,.001,-.15,.048,.009,.008);
-  const limbs=[];
-  for(const side of [-1,1]){
-    oval(head,skin,side*.142,-.014,0,.024,.042,.022);
-    oval(head,dark,side*.061,0,-.127,.05,.043,.017);
-    oval(head,0x73655c,side*.061,.007,-.141,.03,.015,.004);
-    box(body,dark,side*.139,.323,-.155,.044,.52,.025).rotation.z=-side*.065;
-    for(let i=0;i<32;i++){
-      const u=i/31,y=.052+u*.536,x=side*(.129-.22*u);
-      const width=y<.12?.215:y<.24?.231:y<.5?.24+.025*(y-.24)/.26:.265-.79*(y-.5);
-      const z=.72*Math.sqrt(Math.max(.001,width*width-x*x))+.01;
-      box(body,dark,x,y,z,.045,.032,.019).rotation.z=side*.39;
-    }
-    box(body,0xe8a854,side*.102,.519,.169,.054,.03,.021).rotation.z=side*.39;
-    const shoe=group(rig);
-    oval(shoe,0xc5331e,0,0,-.03,.083,.073,.155);
-    oval(shoe,0xebe4cc,0,-.041,-.03,.086,.034,.158);
-    oval(shoe,0x282e3d,0,.002,-.033,.043,.073,.161);
-    for(let i=0;i<4;i++)box(shoe,0xf5ebd6,0,.067,-.018-.016*i,.072,.005,.006);
-    const thigh=limb(dark,.119),shin=limb(dark,.093),arm=limb(shirt,.097),sleeve=limb(shirt,.078),wrist=limb(skin,.062);
-    const shoulderPad=oval(rig,shirt,0,0,0,.105,.113,.11),joint=oval(rig,dark,0,0,0,.105,.112,.105);
-    const hand=oval(rig,skin,0,0,0,.058,.079,.065);
-    limbs.push((t,u,hip,shoulder,sipping=false)=>{
-      const phase=t*Math.PI*style[2]+side*Math.PI/2;
-      const foot=V(side*.13,.067+.129*Math.max(0,Math.sin(phase)),hip.z-.19*Math.cos(phase));
-      foot.lerp(side<0?V(-.15,.067,.21):V(-style[4],.176,1.23),u);
-      if(sipping)foot.set(hip.x+side*.155,.067,hip.z+.04*side);
-      shoe.position.copy(foot);shoe.rotation.x=side>0?-u*.79:0;
-      const start=hip.clone().add(V(side*.107,0,0)),knee=start.clone().lerp(foot,.5);
-      knee.z-=.105+.185*u;knee.x+=side*.034;
-      joint.position.copy(knee);thigh(start,knee);shin(knee,foot);
-      const a=shoulder.clone().add(V(side*.207,0,0));
-      shoulderPad.position.copy(a);const swing=-style[3]*Math.sin(Math.PI*Math.min(1,t/1.26))+2.31*Math.max(0,Math.min(1,(t-1.26)/.46));
-      const dir=side>0?V(.07,-Math.cos(swing),-Math.sin(swing)):V(-.42-u*.5,-.87+.85*u,style[5]).normalize();
-      const elbow=a.clone().addScaledVector(dir,.335),end=a.clone().addScaledVector(dir,.725);
-      if(sipping){
-        end.copy(side>0?sipHand:hip.clone().add(V(-.305,-.09,-.08)));
-        const mid=a.clone().lerp(end,.5),axis=end.clone().sub(a).normalize();
-        const bendDir=V(side*.45,-1,-.28);bendDir.addScaledVector(axis,-bendDir.dot(axis)).normalize();
-        elbow.copy(mid).addScaledVector(bendDir,Math.sqrt(Math.max(.001,.34*.34-a.distanceToSquared(end)*.25)));
-      }
-      arm(a,elbow);sleeve(elbow,elbow.clone().lerp(end,.58));wrist(elbow.clone().lerp(end,.51),end);hand.position.copy(end);
-      if(side>0)return end;
-    });
-  }
-  const clothes=[],straps=body.children.filter(m=>m.geometry?.type==='BoxGeometry');
-  rig.traverse(m=>{if(m.material?.color.getHex()===shirt){m.material=m.material.clone();clothes.push(m)}});
-  let style=cast[0];
-  return {rig,drink,bottle,style(id){
-    style=cast[id];rig.scale.x=style[6];rig.scale.y=id===9?.84:1;
-    for(const m of clothes)m.material.color.setHex(parseInt(style[1],16));
-    for(const m of [...hat,...straps,beard])m.visible=!id;
-    cap.visible=visor.visible=[2,6,8,11,13,18,22].includes(id);
-    pony.visible=[10,15,16,18,19].includes(id);
-    head.children[1].scale.set(.151,.169,.145)
-  },update(t,wobble=0){bottle.visible=false;
-    const u=Math.max(0,Math.min(1,(t-.46)/.87)),bend=u*u*(3-2*u);
-    const hip=V(-.245,.97-.398*bend,.61+Math.max(0,1.34-t)*1.71);
-    hip.x+=wobble*(1-bend);body.position.copy(hip);body.rotation.z=-wobble*(1-bend);body.rotation.x=-.1-.73*bend;head.rotation.x=.59*bend;
-    const shoulder=hip.clone().add(V(0,.54,0).applyQuaternion(body.quaternion));
-    limbs[0](t,bend,hip,shoulder);
-    const hold=limbs[1](t,bend,hip,shoulder).add(V(0,-.076,-.084));
-    hold.x*=style[6];hold.y=Math.max(.109,hold.y*rig.scale.y);return hold;
-  }};
 }
 // Display name, shirt, approach cadence, backswing, cross-step, free arm, handedness
 const cast=[
@@ -540,7 +458,21 @@ const party={
    }
    this.setup();
  },
- reset(){
+ async reset(){
+   if(this.phase==='loading')return;
+   this.phase='loading';const hud=this.hud;
+   const panel=this.$('.match');panel.hidden=false;panel.innerHTML='<small>AMISH FREAKO BOWLING</small><h2>Spieler laden …</h2><p></p><button>Zurück</button>';
+   const token=this.ticket={};
+   panel.querySelector('button').onclick=()=>{this.ticket=null;this.setup()};
+   try{
+     await this.bowler.load(this.picks.slice(0,this.count));
+     if(!this.game||this.ticket!==token||this.hud!==hud)return;
+   }catch(error){
+     if(!this.game||this.ticket!==token)return;
+     panel.querySelector('h2').textContent='Figur nicht geladen';
+     panel.querySelector('p').textContent=error.message;
+     return
+   }
    this.players=this.picks.slice(0,this.count).map(id=>({id,name:cast[id][0],rolls:[],frames:[]}));
    this.$('.match').hidden=true;
    this.$('header').hidden=this.$('footer').hidden=this.$('.players').hidden=false;
@@ -628,13 +560,21 @@ class BowlingSession{
     .af-game meter{width:55px;accent-color:#ff991e}
     .af-game .players em{margin-left:4px}
     @media(max-height:500px){.af-game .match{width:94vw}.af-game .option{display:inline-grid;width:49%;grid-template-columns:1fr 36px 42% 36px}.af-game .match h2{margin:0}.af-game .match p{margin:4px}}
-    </style><section class="match"></section>
+    .af-game{user-select:none;-webkit-user-select:none}
+    .af-game .trail{position:absolute;height:5px;border-radius:4px;transform-origin:left center;background:linear-gradient(90deg,#ffba4c88,#fff7ce);pointer-events:none;box-shadow:0 0 9px #ffaa42}
+    .af-game .trail:after{content:"";position:absolute;right:-6px;top:-7px;border:10px solid transparent;border-left:16px solid #fff7ce}
+    .af-game .spin{display:flex;align-items:center;gap:12px;padding:2px 14px;background:#071e19ed;border-radius:8px;color:#ffdca2}
+    .af-game .spin input{accent-color:#ffa644;width:min(42vw,215px);height:30px;margin:0}
+    .af-game .spin output{width:3ch}
+    .af-game footer{pointer-events:none}
+    .af-game footer button,.af-game .spin{pointer-events:auto}
+    </style><div class="trail" hidden></div><section class="match"></section>
     <header><div><b>Freako</b><small>BAHN ${this.number}</small></div><div class="af-row"></div><aside>0</aside><button data-k="Escape" aria-label="Zurück">✕</button></header><div class="players"></div>
-    <footer><strong></strong><div class="af-meter" hidden><i></i></div><div class="af-controls">
-    <button data-k="ArrowLeft" aria-label="Nach links">◀</button><button data-k="KeyZ">↶ Effet</button><button data-k="Enter">Kraft</button><button data-k="KeyX">Effet ↷</button><button data-k="ArrowRight" aria-label="Nach rechts">▶</button></div></footer>`;
+    <footer><strong></strong><label class="spin">Spin<input aria-label="Spin" type="range" min="-5" max="5" step="1" value="0"><output>0</output></label><div class="af-meter" hidden><i></i></div><div class="af-controls">
+    <button data-k="ArrowLeft" aria-label="Nach links">◀</button><button data-k="KeyZ">↶ Spin</button><button data-k="Enter">Kraft</button><button data-k="KeyX">Spin ↷</button><button data-k="ArrowRight" aria-label="Nach rechts">▶</button></div></footer>`;
     this.$=s=>this.hud.querySelector(s);
     this.hud.querySelectorAll('button').forEach(b=>b.onclick=e=>{e.preventDefault();this.key(b.dataset.k)});
-    document.body.append(this.hud);
+    document.body.append(this.hud);this.bindSwipe();
     this.cursor=0;this.count=1;this.beer=false;
     const main=cast.findIndex(c=>c[0].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')===game.avatar?.current);
     this.picks=[...new Set([Math.max(0,main),0,1,2,3])].slice(0,4);this.setup();
@@ -651,9 +591,16 @@ class BowlingSession{
     }
     return sum;
   }
+  updateGuide(){
+    const p=this.swipe?.power??(this.phase==='aim'?.78:this.power);
+    for(const m of this.ball.bowlingGuide.children){
+      m.position.x=this.path(-m.position.z,p);
+      m.visible=Math.abs(m.position.x)<.56;
+    }
+  }
   path(d,power=this.power){
     const t=d/18,curve=Math.max(0,(t-.42)/.58);
-    return (this.aim+this.drift)*.041*t+this.spin*.069*curve*curve*(1.28-.37*power);
+    return (this.aim+this.drift)*.041*t+this.spin*.084*curve*curve*(1.45-.58*power);
   }
   display(){
     this.$('header').hidden=this.phase==='drink';
@@ -661,10 +608,12 @@ class BowlingSession{
     const aim=this.phase==='aim',power=this.phase==='power',over=this.phase==='over';
     const guide=this.ball.bowlingGuide;
     guide.visible=aim||power;
-    if(guide.visible)for(const m of guide.children)m.position.x=this.path(-m.position.z,.78);
+    if(guide.visible)this.updateGuide();
     const banner=this.$('strong');
-    const eff=this.spin===0?'gerade':(this.spin<0?'links ':'rechts ')+Math.abs(this.spin);
-    const summary='Ziel '+(this.aim>0?'+':'')+this.aim+'   ·   '+eff;
+    this.$('.spin').hidden=!aim;
+    this.$('.spin input').value=this.spin;
+    this.$('.spin output').value=(this.spin>0?'+':'')+this.spin;
+    const summary=this.swipe?(this.swipe.valid?'Loslassen · '+Math.round(this.swipe.power*100)+' %':'Weiter nach oben ziehen'):'Zum Werfen nach oben wischen  ·  '+(this.aim===0?'Gerade':(this.aim>0?'▶ ':'◀ ')+Math.abs(this.aim));
     banner.textContent=aim?summary:power?'Kraft   '+Math.round(this.power*100)+' %':over?'Endstand   ·   '+this.score()+' Punkte':this.phase==='result'?this.message:'';
     if(this.phase==='drink')banner.textContent=this.players[this.active].name+' · Böntertbräu · '+this.frame+'/10';
     const win=['STRIKE!','SPARE!'].includes(this.message)&&this.phase==='result';
@@ -676,12 +625,44 @@ class BowlingSession{
     this.scores();this.$('aside').textContent=this.score()+' P';
     this.$('.af-row').innerHTML=Array.from({length:10},(_,i)=>'<span class="'+(i===this.frame-1?'now':'')+'"><small>'+(i+1)+'</small>'+(this.frames[i]||'·')+'</span>').join('');
   }
+  bindSwipe(){
+    const area=this.hud,slider=this.$('.spin input'),trail=this.$('.trail');
+    slider.oninput=()=>{if(this.phase==='aim'){this.spin=+slider.value;this.display()}};
+    const move=e=>{
+      const s=this.swipe;if(!s||e.pointerId!==s.id||this.phase!=='aim')return;
+      const dx=e.clientX-s.x,dy=s.y-e.clientY;
+      s.valid=dy>=Math.min(40,area.clientHeight*.09);
+      s.power=Math.max(.3,Math.min(1,dy/Math.min(300,area.clientHeight*.38)));
+      this.aim=Math.round(150*Math.max(-1,Math.min(1,dx/Math.max(80,dy*.65))))/10;
+      trail.style.width=Math.hypot(dx,dy)+'px';trail.style.transform='rotate('+Math.atan2(-dy,dx)+'rad)';
+      this.display();
+    };
+    area.onpointerdown=e=>{
+      if(this.phase!=='aim'||this.swipe||e.button!==0||e.target.closest('button,input,header,footer,.players'))return;
+      area.setPointerCapture(e.pointerId);
+      this.swipe={id:e.pointerId,x:e.clientX,y:e.clientY,old:this.aim,power:.3};
+      trail.style.cssText='left:'+e.clientX+'px;top:'+e.clientY+'px;width:0';trail.hidden=false
+    };
+    area.onpointermove=move;
+    const finish=(e,cancel)=>{
+      const s=this.swipe;if(!s||e.pointerId!==s.id)return;
+      if(!cancel)move(e);
+      this.swipe=null;trail.hidden=true;
+      if(this.phase!=='aim')return;
+      if(cancel||!s.valid){this.aim=s.old;this.display();return}
+      this.phase='power';this.power=s.power;this.key('Enter');
+    };
+    area.onpointerup=e=>finish(e,false);
+    area.onpointercancel=area.onlostpointercapture=e=>finish(e,true);
+  }
   key(k){
+    if(this.swipe&&!["PadB","Escape","KeyQ"].includes(k))return;
     if(['PadB','Escape','KeyQ'].includes(k)){
-      const g=this.game;this.hitSound?.stop();this.rollSound?.stop();this.rollSound=null;this.sim=null;this.hud.remove();this.rack();g.bowling=null;this.game=null;g.input.holdA();
+      this.swipe=null;this.ticket=null;this.bowler.clear();const g=this.game;this.hitSound?.stop();this.rollSound?.stop();this.rollSound=null;this.sim=null;this.hud.remove();this.rack();g.bowling=null;this.game=null;g.input.holdA();
       if(g.mode==='playing'&&!g.opts.test)g.lockPointer();
       return;
     }
+    if(this.phase==='loading')return;
     if(this.phase==='setup'){
       if(['Enter','Space','PadA','PadY','KeyE'].includes(k))return this.reset();
       if(['ArrowLeft','PadLeft','PadDpadLeft','KeyA'].includes(k))return this.select(-1);
@@ -765,27 +746,34 @@ class BowlingSession{
     this.bowler.rig.visible=false;this.phase='result';this.time=0;this.display();
   }
   step(dt){
-    if(this.phase==='setup'||this.phase==='over')return;
+    if(this.phase==='setup'||this.phase==='loading'||this.phase==='over')return;
     this.time+=dt;
     if(this.phase==='drink'){
       if(this.time>=2.52)return this.ready();
       this.bowler.drink(this.time,this.level);return
     }
+    if(this.phase==='aim'){
+      const axis=this.game.inState?.moveX||0;
+      if(Math.abs(axis)>.16){
+        this.stick=(this.stick||0)+dt*axis*15;
+        if(Math.abs(this.stick)>=1){this.key(this.stick<0?'ArrowLeft':'ArrowRight');this.stick=0}
+      }else this.stick=0;
+    }
     if(this.level&&(this.phase==='aim'||this.phase==='power')){
       this.osc+=dt*(1.9+.3*this.level);
       this.drift=this.level*(.65*Math.sin(this.osc)+.18*Math.sin(this.osc*2));
       this.ball.position.copy(this.bowler.update(0,this.drift*.022));
-      for(const m of this.ball.bowlingGuide.children)m.position.x=this.path(-m.position.z,this.phase==='aim'?.78:this.power);
+      this.updateGuide();
     }
     if(this.phase==='power'){
       this.power=.3+.7*(1-Math.abs(1-(this.time*(1.25+this.level*.11))%2));
-      this.$('.af-meter i').style.left=this.power*100+'%';
+      this.updateGuide();this.$('.af-meter i').style.left=this.power*100+'%';
       this.$('strong').textContent='Kraft   '+Math.round(this.power*100)+' %';
     }else if(this.phase==='approach'){
       this.ball.position.copy(this.bowler.update(this.time,this.drift*.022));
       if(this.time>=1.34){
         this.phase='roll';this.time=0;if(!this.sounds.roll)this.game.sound.play('land');this.fx('roll');
-        this.distance=Math.max(0,-this.ball.position.z);this.release=this.ball.position.y;
+        this.distance=Math.max(0,-this.ball.position.z);this.release=this.ball.position.y;this.startX=this.ball.position.x;
       }
     }else if(this.phase==='roll'){
       if(this.time<.48)this.bowler.update(1.34+this.time);
@@ -793,11 +781,13 @@ class BowlingSession{
         this.distance+=dt*this.speed;
         const d=this.distance,x=this.path(d);
         if(Math.abs(x)>.56&&!this.gutter)this.gutter=Math.sign(x);
-        this.ball.position.set(this.gutter?this.gutter*.676:x,this.gutter?.046:.109+(this.release-.109)*Math.max(0,1-this.time*10),-d);
+        this.ball.position.set(this.gutter?this.gutter*.676:x+this.startX*Math.max(0,1-d/3),this.gutter?.046:.109+(this.release-.109)*Math.max(0,1-this.time*10),-d);
         this.ball.rotation.x=-d/.108;this.ball.rotation.y=this.spin*d*.39;
         this.ball.visible=d<19.52;
         if(d>=17.45&&!this.gutter){
           this.sim=deck(this.pins,this.path(17.45),this.speed,(this.path(17.5)-this.path(17.4))*10);
+          this.sim.ball.angularVelocity.y=this.spin*this.speed*.39;
+          this.sim.ball.quaternion.copy(this.ball.quaternion);
           this.elapsed=0;this.lastSound=-1;
         }
         if(this.gutter&&d>21)this.finish();
@@ -827,14 +817,15 @@ class BowlingSession{
     const c=this.cam,rolling=this.phase==='roll'||this.phase==='result';
     c.aspect=view.aspect;c.fov=c.aspect<.9?68:49;c.updateProjectionMatrix();
     if(this.phase==='drink'){
-      const side=this.bowler.rig.scale.x;
+      const side=cast[this.players[this.active].id][6];
       c.fov=c.aspect<.86?59:43;c.updateProjectionMatrix();
       c.position.set(side*(-1.42+this.time*.048),1.64,2.9-(c.aspect<.86?1.24:1.02));
       this.target.set(-.135*side,1.545*this.bowler.rig.scale.y,2.75);
     }else if(!rolling||this.distance<2.1){
       const t=this.phase==='approach'?this.time:rolling?1.34:0;
-      c.position.set(.56,1.48-.48*t,7.44-2.47*t);
-      this.target.set(-.1,1.09-.38*t,1.72-1.69*t);
+      const lift=Math.max(0,1-t/1.34);
+      c.position.set(.56+.36*lift,1.48+1.06*lift-.48*t,7.44-2.47*t);
+      this.target.set(-.1+.1*lift,1.09-.38*t-.37*lift,1.72-1.69*t-4*lift);
     }else{
       const d=Math.min(16.85,this.distance);
       const blend=Math.max(0,Math.min(1,(d-13.6)/3.2));
