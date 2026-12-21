@@ -1,3 +1,4 @@
+import {castWalk} from './cast-walk-data.js';
 // In-place catwalk retargeted to the Bianca skin, in GLB joint space.
 // Each sole has a different ankle offset. The feet roll around those offsets
 // while two-link leg IK preserves the authored hip sway and knee bend.
@@ -40,20 +41,73 @@ function makeBiancaWalk(channels) {
   return new Eo('walk', 70 / 60, tracks);
 }
 
+// Bake each rig separately. Some skeletons use centimetres, others metres.
+// In particular, hip depth, ankle pivots and the arms differ across skins.
+// Each sample stores XYZ in 0.1 mm units then 22 local XYZW rotations in Q15.
+function createRunway(table, original) {
+  const names = ['Hips','Spine02','Spine01','Spine','neck','Head',
+    'LeftShoulder','LeftArm','LeftForeArm','LeftHand',
+    'RightShoulder','RightArm','RightForeArm','RightHand',
+    'LeftUpLeg','LeftLeg','LeftFoot','LeftToeBase',
+    'RightUpLeg','RightLeg','RightFoot','RightToeBase'];
+  const has = id => id === 'bianca' || Object.hasOwn(table,id);
+  const cache = new Map();
+  function decode(encoded) {
+    const bytes=Uint8Array.from(atob(encoded), c=>c.charCodeAt(0));
+    const input=new DataView(bytes.buffer);
+    const values=new Int16Array(input.byteLength/2);
+    for(let i=0;i<values.length;i++) values[i]=input.getInt16(i*2,true);
+    return values;
+  }
+  function clip(id) {
+    if(cache.has(id)) return cache.get(id);
+    if(id==='bianca') {
+      const result=original();
+      cache.set(id,result);
+      return result;
+    }
+    const [units,packed]=table[id];
+    const data=decode(packed), width=3+4*names.length;
+    const times=Float32Array.from({length:71},(_,i)=>i/60);
+    const channel=(start,size,scale)=>Float32Array.from({length:71*size},(_,i)=>
+      data[Math.floor(i/size)*width+start+i%size]*scale);
+    const tracks=[new xl('Hips.position',times,channel(0,3,units/10000))];
+    for(let i=0;i<names.length;i++) {
+      tracks.push(new Pa(names[i]+'.quaternion',times,channel(3+i*4,4,1/32767)));
+    }
+    const result=new Eo('walk',70/60,tracks);
+    cache.set(id,result);
+    return result;
+  }
+  function shopper(customer) {
+    const view=customer.view;
+    if(!view.motion || !has(customer.id)) return;
+    view.actions.set('walk',view.mixer.clipAction(clip(customer.id)));
+    view.motion.runway=true;
+    view.motion.triple=false;
+  }
+  function weight(view) {
+    if(!view.motion?.runway) return 0;
+    const action=view.actions.get('walk');
+    return action?.isRunning()?action.getEffectiveWeight():0;
+  }
+  return {has,clip,shopper,weight,decode,names};
+}
+
 export function improveBiancaWalk(source) {
   function replace(anchor, replacement) {
     const at = source.indexOf(anchor);
     if (at < 0 || at !== source.lastIndexOf(anchor)) throw Error('Bianca walk anchor changed: ' + anchor);
     source = source.replace(anchor, () => replacement);
   }
-  // Instantiate only when Bianca is loaded. Install after the generic clip
+  // Decode once per character on first use. Install after the generic clip
   // cleanup so that the residual pelvis motion survives in all three views.
   replace('class _k{',
-    'const biancaStride=1.20;function biancaWalk(){return (' + makeBiancaWalk.toString() + ')(' + JSON.stringify(samples) + ')}class _k{');
+    'const biancaStride=1.20;function biancaWalk(){return (' + makeBiancaWalk.toString() + ')(' + JSON.stringify(samples) + ')}const Runway=('+createRunway.toString()+')('+JSON.stringify(castWalk)+',biancaWalk);class _k{');
   replace('const _=l.clipAction(v);(v.name==="jump"',
-    'const _=l.clipAction(t==="bianca"&&v.name==="walk"?biancaWalk():v);(v.name==="jump"');
+    'const _=l.clipAction(Runway.has(t)&&v.name==="walk"?Runway.clip(t):v);(v.name==="jump"');
   replace('this.root.add(s),this.rigs.set(t,{slimBody:',
-    'w.runway=t==="bianca",this.root.add(s),this.rigs.set(t,{slimBody:');
+    'w.runway=Runway.has(t),this.root.add(s),this.rigs.set(t,{slimBody:');
   // The clip starts with left foot contact. Preserve the plant phase when
   // handing off to the existing running action, including on remote avatars.
   replace('center(t){return t==="run"?.38:this.triple?.36:.5}',
@@ -72,8 +126,25 @@ export function improveBiancaWalk(source) {
     'f.motion.runway&&this.baseName==="walk"?(f.motion.prevYaw=d,f.motion.weight=0,f.motion.turnBias=0):f.motion.apply(d,s,A,b,this.baseName==="run",t.speed,this.sitW,k,E,v,!!this.carry)');
   // Respect analog input and speed modifiers. Never change global tuning.
   replace('this.player.step(this.inState,this.cam.yaw)',
-    'this.player.walkPace=this.avatar.current==="bianca"&&!this.avatar.drunk?biancaStride*60/70:0,this.player.step(this.inState,this.cam.yaw)');
+    'this.player.walkPace=Runway.has(this.avatar.current)&&!this.avatar.drunk?biancaStride*60/70:0,this.player.step(this.inState,this.cam.yaw)');
   replace('(t.sprint?qt.sprintSpeed:qt.walkSpeed)*l*this.speedMul',
     '(t.sprint?qt.sprintSpeed:this.walkPace||qt.walkSpeed)*l*this.speedMul');
+  // Pedestrians have a private route clock. Keep natural variation around
+  // the authored tempo and let them make up time after interruptions.
+  replace('speed:ya.speed*(.85+i*7%5*.075),avatar:l',
+    'speed:Runway.has(s.id)?biancaStride*60/70*(.94+i*7%5*.03):ya.speed*(.85+i*7%5*.075),avatar:l');
+  // Russian Cousin customers have a second mixer. Keep their basket,
+  // browsing and shelf IK, blending out only its old ankle-height offset.
+  replace('pr(this.id)&&(this.catwalk=new Bk(this.root,this.root,Ii.sway))',
+    'Runway.has(this.id)?Runway.shopper(this):pr(this.id)&&(this.catwalk=new Bk(this.root,this.root,Ii.sway))');
+  replace('r.timeScale=km(BermudaMotion.cadence(this,t.walkSpeed,s),!1,this.motion.factor)*r.getClip().duration',
+    'r.timeScale=(this.motion.runway?_e.clamp(t.walkSpeed/biancaStride,.12,1.42):km(BermudaMotion.cadence(this,t.walkSpeed,s),!1,this.motion.factor))*r.getClip().duration');
+  replace('this.motion.apply(Math.atan2(Lo.x,Lo.z),s,l,t.moving,!1,t.walkSpeed,0,0,0,0,!!this.bottle)',
+    'this.motion.runway&&t.moving?(this.motion.weight=0,this.motion.turnBias=0,this.motion.prevYaw=NaN):this.motion.apply(Math.atan2(Lo.x,Lo.z),s,l,t.moving,!1,t.walkSpeed,0,0,0,0,!!this.bottle)');
+  replace('this.pose?.apply(this.path.browse,this.path.pick,this.time,o.walkSpeed,this.isCase)',
+    'this.pose?.apply(this.path.browse,this.path.pick,this.time,o.walkSpeed,this.isCase,Runway.weight(this.view))');
+  replace('apply(t,e,s,i,n){const o=this.rig;if(!o.ready)return;o.begin(this.root);let r=1/0;',
+    'apply(t,e,s,i,n,walkWeight=0){const o=this.rig;if(!o.ready)return;o.begin(this.root);let r=1/0;');
+  replace('o.position(x,w-r,M)','o.position(x,w-r*(1-walkWeight),M)');
   return source;
 }
