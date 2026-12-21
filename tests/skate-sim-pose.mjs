@@ -166,3 +166,35 @@ for(const foot of [1,-1,4,-4,2,3,0,'1',9,undefined]){
 }
 assert(pops>0&&catches>0&&plants>0);
 console.log('Simulated foot selection, preload, nose pops, flips and optional peer metadata passed',{plants,pops,catches});
+
+// Additional, optional wheel and suspension information is omitted on a
+// level cruise. A pre-09 sender must clear the previous rider's impulses.
+{
+  const fresh=new Peer(), pose=Pose();
+  const p={truckFront:.106,truckRear:-.07,contactLoad:.82,wheelLift:-.018,
+    impact:5.82,landingYaw:-.17,manual:false,grind:{edge:{},across:1,balance:-.21}};
+  pose.impactAge=.02;
+  const c=Peer.contact(pose,p,0);
+  assert(Peer.validContact(c));
+  assert.deepEqual(c,[106,-70,-18,820,5820,-170,-210,1]);
+  for(const broken of [null,[],[...c,0],c.map(()=>Infinity),[...c.slice(0,7),2],['0',...c.slice(1)]]){
+    assert(!Peer.validContact(broken));
+  }
+  assert.equal(Peer.contact({air:1},p,0),undefined);
+  assert.equal(Peer.contact({impactAge:1},{},0),undefined);
+  const event={sk:pack(pose),skm:Peer.write(pose,remote.tricks,p),skc:c,tricks:remote.tricks};
+  for(let i=0;i<20;i++) fresh.sync(event,pose,pose,1/60);
+  assert(Math.abs(fresh.truckFront-.106)<.0001 && Math.abs(fresh.wheelLift+.018)<.0001);
+  assert.equal(fresh.grind.across,1);
+  assert.equal(fresh.balance,-.21);
+  assert.equal(fresh.impact,5.82);
+  event.skc=Peer.contact({impactAge:1},{wheelLift:-.018},0);
+  assert.equal(event.skc,0);
+  assert(Peer.validContact(event.skc));
+  fresh.sync(event,pose,pose,1/60);
+  assert(Math.abs(fresh.wheelLift+.018)<.0001);
+  delete event.skc;
+  for(let i=0;i<20;i++) fresh.sync(event,pose,pose,1/60);
+  assert(Math.abs(fresh.truckFront)<.0001 && Math.abs(fresh.wheelLift)<.0001);
+  assert(!fresh.impact && !fresh.landingYaw && !fresh.grind.across && !fresh.balance);
+}
