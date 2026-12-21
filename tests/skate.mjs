@@ -113,6 +113,9 @@ assert(start.p.skateSpeed>9.6 && start.p.skateSpeed<10.8);
 for(let i=60;i<120;i++)start.tick({},0,1);
 console.log('Pushes, m/s and m after 2 seconds',start.p.pushes,start.p.skateSpeed.toFixed(2),start.p.pos.z.toFixed(2));
 assert(start.p.skateSpeed>12 && start.p.skateSpeed<=13.4 && start.p.pos.z>18);
+assert.equal(start.p.pushes,2);
+for(let i=0;i<60;i++)start.tick({},0,1);
+assert(start.p.pushes===2 && !start.p.pushT);
 for(let i=0;i<60;i++)start.tick({},0,-1);
 assert(start.p.skateSpeed<.1 && start.p.braking===1);
 function turn(speed) {
@@ -125,6 +128,18 @@ function turn(speed) {
 }
 const slow=turn(3), fast=turn(12);
 assert(slow>85 && slow<100 && fast>55 && fast<65);
+// A loaded carve followed by an edge change extends the legs once. Rapid
+// steering taps and a held coast cannot pump extra energy into the board.
+for(const mode of ['carve','coast','taps']) {
+  const {p,tick}=setup({x:-10,z:-10,speed:9});
+  for(let i=0;i<50;i++) {
+    tick({lt:mode==='coast'},mode==='taps' ? i%2?1:-1 : i<42?1:-1,1);
+    if(i===41 && mode==='carve') assert(p.pumpLoad>.75 && p.pumpDrive===0);
+    assert(!p.pushes);
+  }
+  if(mode==='carve') assert(p.skateSpeed>9.3 && p.pumpDrive>.8);
+  else assert(p.skateSpeed<9 && p.pumpDrive===0);
+}
 // No false wall hit on level pavement, even during a tight sustained skid.
 const slide=setup({x:-12,z:-10,speed:12});
 for(let i=0;i<80;i++) {
@@ -132,6 +147,11 @@ for(let i=0;i<80;i++) {
   assert(slide.p.slide && !slide.p.blocked && slide.p.speed>3);
 }
 assert(slide.p.skateSpeed<5);
+assert(Math.abs(slide.p.slip)>.28);
+slide.tick({lt:true});
+assert(!slide.p.slide && Math.abs(slide.p.slip)>.1);
+for(let i=0;i<20;i++)slide.tick({lt:true});
+assert(Math.abs(slide.p.slip)<.01);
 // X can be tapped slightly before release and still trigger the kickflip.
 const queued=setup({x:-8});
 for(let i=0;i<25;i++)queued.tick({a:i<22,x:i===13});
@@ -188,6 +208,71 @@ for (const [hold,turns] of [[2,2],[8,2],[24,3]]) {
 }
 dH(physics,true);
 physics.step();
+function parkRun(x,z,speed,offset=0) {
+  return setup({...vf(x,z),y:Ge.floor+v1(x,z),angle:Math.PI+Ge.yaw+offset,speed});
+}
+// Approach the long park rail while holding Y, then repeat with Y pressed
+// at the last post. There used to be a 48 cm step onto it in one tick.
+for(const press of [0,15]) {
+  const {p,tick}=parkRun(16.8,11,11);
+  let riding=0, drop=0, jump=0;
+  for(let i=0;i<75;i++) {
+    const height=p.feetY;
+    tick({y:i>=press&&i<56},0,1);
+    assert(Math.abs(p.feetY-height)<(press?.16:.085));
+    if(p.grind.edge) riding++;
+    if(!p.grounded) {
+      if(riding) drop++;
+      else jump++;
+    }
+    if(drop && p.grounded) break;
+  }
+  assert(riding>22 && drop>8 && p.grounded && p.skateSpeed>8);
+  if(!press) assert(jump>12 && p.ollies===1 && p.landCount===2);
+}
+// The quarterpipe is also a solid, walkable mesh. Check the transition,
+// side panels and back independently of the board's riding path.
+for(const [x,z,side,forward,limit] of [[-7,38.8,0,1,1.56],[-11,40.86,1,0,1.5],
+    [7,40.86,-1,0,1.5],[-7,41.83,0,-1,.16]]) {
+  const {p}=parkRun(x,z,0);
+  p.skating=false;
+  const start=vf(x,z);
+  for(let i=0;i<65;i++) {
+    p.step({sprint:true,moveX:side,moveY:forward},Ge.yaw);
+    physics.step();
+    assert(physics.clearForBoard(p.pos));
+  }
+  assert(Math.hypot(p.pos.x-start.x,p.pos.z-start.z)<limit);
+}
+// Vary the launch and the timing of the shoulder press by one tick at a
+// time. A spin must visibly brake BEFORE impact. Also check the prediction
+// at the lip where the controller's ground probe reaches across a gap.
+let rotations=0, worst=0;
+for(const [mode,steps] of [['flat',23],['tap',34],['delay',50],['release',50],
+    ['stick',23],['bank',45],['bowl',65],['vert',52]]) {
+  for(let j=1;j<=steps;j++) {
+    const vert=mode==='vert', park=vert||mode==='bowl';
+    const {p,tick}=vert ? parkRun(-7,32,12) : park ? parkRun(-7,13.5,7) :
+      mode==='bank' ? setup({x:31,z:0,angle:Math.PI/2,speed:10}) : setup({x:-6,z:-40});
+    const hold=vert?0:mode==='tap'?2:mode==='release'||mode==='delay'?24:j;
+    let flight=0;
+    for(let i=0;i<180 && !p.landCount;i++) {
+      const before=p.airSpin, left=p.touchTime;
+      const turn=!p.grounded && (mode==='release' ? flight<j :
+        mode==='delay'||mode==='tap'||vert ? flight>=j : true);
+      tick({a:i<hold,rb:turn&&mode!=='stick'},turn&&mode==='stick'?1:0,park?1:0);
+      if(!p.grounded) flight++;
+      assert(Math.abs(p.airSpin-before)<13.26*dt);
+      if(p.landCount) assert(left<.045 && p.airAge===0);
+      else if(flight) assert(Math.abs(p.airAge-flight*dt)<1e-6);
+    }
+    assert(p.landCount===1 && p.landingError<.17 && Math.abs(p.spinRate)<3.5,
+      'Landing '+mode+' at input frame '+j);
+    worst=Math.max(worst,p.landingError);
+    rotations++;
+  }
+}
+console.log('Rotation tests and max landing error (deg)',rotations,(worst*180/Math.PI).toFixed(2));
 function runBowls(charge) {
   const {p,tick,game}=setup({...vf(-7,13.5),y:Ge.floor+v1(-7,13.5),angle:Math.PI+Ge.yaw,speed:7});
   let air=0, peak=0, trick=false, grade=0, vertical=0;
@@ -214,6 +299,47 @@ const flow=runBowls(false), high=runBowls(true);
 assert(flow.air>.55 && flow.air<.78 && flow.peak>2.05);
 assert(high.air>1.1 && high.air<1.32 && high.peak>4);
 console.log('Bowl transfer in seconds (rolling, charged)',flow.air.toFixed(2),high.air.toFixed(2));
+// Follow the centre line from the bowl and link an airborne trick over
+// the second transition. Contact and release both happen within a tick.
+{
+  const {p,tick,game}=parkRun(-7,13.5,7);
+  const phases=new Set();
+  let high=0,last=p.feetY;
+  for(let i=0;i<248;i++) {
+    const prev=p.vert?.phase;
+    tick({x:i===59,rt:prev==='air'&&p.vert.t<.75},0,1);
+    const phase=p.vert?.phase;
+    if(phase) {
+      phases.add(phase);
+      if(prev!==phase && prev) assert(Math.abs(p.feetY-last)>.12);
+      if(prev==='air' && phase==='down') assert(game.combo.text.includes('Nosegrab'));
+      assert(Math.abs(p.vert.pitch)<=1.42);
+      if(phase==='air') {
+        high=Math.max(high,p.feetY-Ge.floor);
+        assert(!p.grounded && p.touchTime>0);
+      }
+    }
+    last=p.feetY;
+  }
+  assert.deepEqual([...phases],['up','air','down']);
+  assert(high>4.7 && high<5.4 && p.skateSpeed>10 && !p.vert);
+  assert(Math.cos(p.skateDir-Ge.yaw)>.99 && p.ollies===0 && p.landCount===2);
+  assert(p.grounded);
+}
+for(const [x,v,angle,hold] of [[-7,5,0,0],[-8,17,0,0],[-7,12,-.14,0],[-7,12,0,34],[-7,8,0,19]]) {
+  const {p,tick,game}=parkRun(x,32,v,angle);
+  let entered=false,trick=false;
+  for(let i=0;i<180;i++) {
+    tick({a:i<hold,x:hold>0&&i===hold},0,1);
+    entered ||= !!p.vert;
+    trick ||= !!game.skateTricks.kind;
+    if(entered&&!p.vert)break;
+  }
+  assert(entered && !p.vert && p.grounded && Math.cos(p.skateDir-Ge.yaw)>.95);
+  if(v===5) assert(p.fakie && !p.landCount);
+  if(angle) assert(p.pos.x>vf(x+2,39.6).x);
+  if(hold) assert(p.ollies===1 && trick);
+}
 // A fast oblique line over a shallow seam used to flash one airborne frame,
 // triggering a spurious landing sound and interrupting the push.
 {

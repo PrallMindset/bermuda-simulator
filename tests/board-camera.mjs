@@ -2,6 +2,8 @@
 // Run with node tests/board-camera.mjs after building the release.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {z as rapier} from '../assets/rapier-DF-pmKUu.js';
+await rapier.init();
 const code = readFileSync(new URL('../assets/bermuda-game.js',import.meta.url),'utf8');
 function section(a,b) {
   const start=code.indexOf(a), end=code.indexOf(b,start);
@@ -11,8 +13,14 @@ function section(a,b) {
 const src=section('const BermudaMotion','import{z as Yi}')+section('const qt={','const Ew=new jt;')+
   section('const Es=Ae.fixedDt','const Wx=["s","x"')+
   section('function snowChase(', 'class jH{')+section('function skateChase(', 'class nj{values=');
-const {Run,Camera,City,Vector,Pt,Jo,cl,js,skateChase,snowChase}=Function('window','document','navigator','Yi',
-  src+';return {Run:h2,Camera:vi,City:ij,Vector:S,Pt,Jo,cl,js,skateChase,snowChase}')({},{},{},{});
+// Use the actual park transform, collision meshes and coping. Stub the
+// decorative sign material, which normally needs a DOM canvas.
+const park=section('const yr={','function Cj(')+section('const lr=$t.grind','function gA(')+
+  section('const Df=qt.height/2','const pY=Math.round')+section('function Ve(', 'function Iw(')+
+  section('const Ge=$t.park','function lH()')+'function lH(){return new Ct}'+section('const k0=a=>','const k3=Rx');
+const {Run,Camera,City,Vector,Pt,Jo,cl,js,skateChase,snowChase,World,Rider,Ge,dH,v1,vf,qt}=
+  Function('window','document','navigator','Yi',src+park+
+    ';return {Run:h2,Camera:vi,City:ij,Vector:S,Pt,Jo,cl,js,skateChase,snowChase,World:Xj,Rider:uY,Ge,dH,v1,vf,qt}')({},{},{},rapier);
 const minmax={feet:0,head:0,step:0,eye:Infinity,off:0};
 const p=new Vector();
 function check(camera,x,y,z,heading,dt){
@@ -73,6 +81,7 @@ function skate(hz,aspect){
     skateChase(view,game,rider,dt);
     view.update(at,null,dt);
     heading=check(view.camera,at.x,at.y,at.z,heading,dt);
+    if(Math.abs(t-.5)<dt/2)assert(Math.abs(view.yaw-Math.PI)>.4,'Feet hidden behind a grab');
   }
   // Manual look and the fixed camera must not fight the follow camera.
   game.camTouched=game.clock;
@@ -88,4 +97,85 @@ for (const hz of [30,60,120]) for(const aspect of [9/19.5,16/9]){
   for(const i of Pt.ramps.keys()) snow(i,hz,aspect);
 }
 assert(minmax.step<2.8,'Sharp jump in the camera angle');
+
+// Keep physics at 60 Hz while the display alternates between short and long
+// frames. Check the interpolated feet rather than the next simulated pose.
+function play(rates,ticks,advance,draw){
+  let step=0,a=0;
+  for(let f=0;step<ticks;f++){
+    const dt=1/rates[f%rates.length];
+    a+=dt*60;
+    while(a>=1){advance(step++);a--}
+    draw(a,dt);
+  }
+}
+function parkRide(world,rates,aspect,wall){
+  const rider=new Rider(world);
+  const start=wall?{x:-34.5,z:0}:vf(-7,13.5);
+  rider.skating=true;
+  rider.facing=wall?Math.PI/2:Math.PI+Ge.yaw;
+  rider.resetRide();
+  rider.teleport(start.x,wall?0:Ge.floor+v1(-7,13.5),start.z);
+  rider.grounded=true;
+  rider.skateSpeed=7;
+  world.step();
+  const view=new City(aspect);
+  Object.assign(view,{pitch:.3,skate:1,skateK:1,yaw:rider.skateDir+Math.PI});
+  const game={clock:0,camTouched:-10,landSquash:0};
+  let heading,profile=false,exited=false;
+  const feet=new Vector();
+  play(rates,wall?90:285,()=>{
+    rider.step({moveX:0,moveY:1,btn:{}},0);
+    world.step();
+  },(a,dt)=>{
+    game.clock+=dt;
+    feet.copy(rider.prev).lerp(rider.pos,a);
+    feet.y-=qt.height/2;
+    view.skateSpeed=rider.skateSpeed;
+    skateChase(view,game,rider,dt);
+    view.update(feet,world,dt);
+    heading=check(view.camera,feet.x,feet.y,feet.z,heading,dt);
+    assert(view.dist>2.65,'Camera pushed into the rider');
+    const hit=world.castRay(view.target,view.dir,view.dist+.08);
+    assert(hit<0,'Blocked view of the skater');
+    const v=rider.vert;
+    if(v && v.t>.48 && v.t<.65){
+      profile=true;
+      assert(Math.abs(Math.cos(view.yaw-Ge.yaw))<.45,'Lost the side view during the turn');
+    }
+    if(profile&&!v)exited=true;
+  });
+  if(!wall)assert(exited && Math.cos(view.yaw-rider.skateDir)<-.95,'Failed to follow the return line');
+}
+function slalom(rates,aspect){
+  const run=new Run(true,-1);
+  Object.assign(run,{ready:false,s:301,x:-14,speed:26});
+  const camera=new Camera(63,aspect,.08,720);
+  const scene={camera,follow:cl(run.s),turn:0,grid:0,kick:0,travel:0,height:0,orbit:0,safeEye:0};
+  let heading,ice=0;
+  play(rates,240,k=>{
+    run.step({moveX:k%73<38?.84:-.84,moveY:Math.sqrt(1-.84**2),btn:{}});
+    if(run.ice)ice++;
+  },(a,dt)=>{
+    const sample=run.sample(a),x=Jo(sample.s)+sample.x,y=sample.h-Pt.slope*sample.s;
+    snowChase(scene,run,sample,x,y,aspect,dt);
+    heading=check(camera,x,y,-sample.s,heading,dt);
+    const vx=run.vx+cl(sample.s)*run.speed;
+    p.set(x+.22*vx,y,-sample.s-.22*run.speed).project(camera);
+    assert(Math.abs(p.x)<1,'Lost the line on leaving the ice');
+  });
+  assert(ice>60 && !run.ice,'Route missed the ice transition');
+}
+const world=new World();
+world.addBox(0,-.25,0,85,.25,100);
+world.addBox(-35,3,1,.05,3,50);
+dH(world,true);
+world.step();
+for(const rates of [[30],[60],[120],[120,60,24,80,40,120]]) for(const aspect of [9/19.5,16/9]){
+  slalom(rates,aspect);
+  parkRide(world,rates,aspect,true);
+  parkRide(world,rates,aspect,false);
+}
+world.world.free();
+assert(minmax.step<4.9,'Sharp turn in a wall recovery, slalom or quarterpipe');
 console.log('Board cameras OK',minmax);

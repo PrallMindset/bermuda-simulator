@@ -56,6 +56,18 @@ const peerType = h2 => class SnowPeerMotion extends h2 {
     const turn=this.air && this.age<this.span+dt && this.span>0 && (b[3]&4) ? 1/this.span : 0;
     this.control.yaw.velocity=vr((b[10]-a[10])*turn,-Pt.spin*1.5,Pt.spin*1.5);
     this.control.pitch.velocity=vr((b[11]-a[11])*turn,-Pt.flip*1.5,Pt.flip*1.5);
+    // Reconstruct edge loading from existing packet fields. No extra
+    // prediction of a jump, and no yaw spike after a player or run changes.
+    const c=this.control;
+    c.bank=this.air||this.rail>=0?0:Math.sign(this.x)*
+      vr((Math.abs(this.x)-Pt.bankStart)/(Pt.half-Pt.bankStart-1),0,1);
+    const yaw=Math.atan2(this.vx,this.speed);
+    const turning=!this.air&&this.rail<0&&!reset&&this.span>0&&this.age<=this.span+dt;
+    const rate=turning?vr((Math.atan2(b[7],b[9])-Math.atan2(a[7],a[9]))/this.span,-8,8):0;
+    const blend=reset?1:1-Math.exp(-18*Math.max(0,dt));
+    c.turnRate=((c.turnRate||0)*(1-blend)+rate*blend);
+    const slip=vr(1.35*(.8*c.edge-yaw)+.062*c.turnRate);
+    c.slip=this.air||this.rail>=0?0:(c.slip||0)*(1-blend)+slip*blend;
   }
 }
 

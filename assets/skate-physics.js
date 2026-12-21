@@ -1,7 +1,7 @@
 // The city uses a 60 Hz kinematic character controller. Keep the existing
 // collision world, input mapping, combo system and network snapshot format.
 function createSkateRide() {
-  const gravity = 21.6;
+  const gravity = 19.62;
   const clamp = (x, min=0, max=1) => Math.min(max, Math.max(min, x));
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
   const ease = (x, rate, dt) => x * (1 - Math.exp(-rate * dt));
@@ -54,18 +54,77 @@ function createSkateRide() {
     } else game.skateCharge = 0;
   }
 
-  // Measure actual climbing distance and peak truck angle on the run-up.
-  // A single steep sample on a curb, stair or rail must never count as a lip.
+  // Fit a running surface through both wheel contacts. The front and rear
+  // normals also tell us which side of a bank is downhill. A discontinuity
+  // across a step may change height, but cannot apply a bank steering force.
   function sampleSlope(p, dt) {
-    const angle = p.grade = p.skateGrade(p.pos.x,p.feetY,p.pos.z,p.skateDir);
-    p.takeoffGrade += ease(angle-p.takeoffGrade,angle>p.takeoffGrade?15:9,dt);
-    if (angle > .13) {
-      p.rise += clamp(p.pos.y-p.lastY,0,p.skateSpeed*dt);
-      p.rampPeak = Math.max(p.rampPeak,angle);
-    } else p.rise = p.rampPeak = 0;
-    p.lastY = p.pos.y;
-    const rolling = Math.abs(angle) < .035 ? 0 : Math.sin(angle);
-    return -gravity * rolling * (angle > 0 ? .73 : .84);
+    const s=Math.sin(p.skateDir), c=Math.cos(p.skateDir);
+    let front=-1, rear=-1, across=0, contacts=0, flat=true;
+    const origin=p.rayFrom, normal=p.touchNormal;
+    origin.y=p.feetY+.6;
+    for(let i=1;i>=-1;i-=2) {
+      origin.x=p.pos.x+s*.45*i;
+      origin.z=p.pos.z+c*.45*i;
+      const gap=p.physics.castRayNormal(origin,p.rayDown,1.4,normal);
+      if (gap<0 || normal.y<.72) continue;
+      if (i===1) front=gap;
+      else rear=gap;
+      contacts++;
+      flat &&= normal.y>.995;
+      across+=(normal.x*c-normal.z*s)/normal.y;
+    }
+    const ledge=flat && Math.abs(rear-front)>.13;
+    const slope=contacts===2 && !ledge ? (rear-front)/.9 : 0;
+    const bank=contacts===2 && Math.abs(slope)<.8 ? Math.atan(.5*across) : 0;
+    p.crossGrade+=ease(bank-p.crossGrade,26,dt);
+    const angle=p.grade=Math.abs(slope)<.02 || Math.abs(slope)>.8 ? 0 : Math.atan(slope);
+    p.takeoffGrade+=ease(angle-p.takeoffGrade,angle>p.takeoffGrade?15:9,dt);
+    if (angle>.13) {
+      p.rise+=clamp(p.pos.y-p.lastY,0,p.skateSpeed*dt);
+      p.rampPeak=Math.max(p.rampPeak,angle);
+    } else p.rise=p.rampPeak=0;
+    p.lastY=p.pos.y;
+    return -gravity * .89 * (Math.abs(angle)<.035 ? 0 : Math.sin(angle));
+  }
+
+  // At speed both shoes belong on the deck. Load the legs on the way down
+  // a transition and through a sustained carve. Extend once as the wheels
+  // come level or the lead truck crosses through centre. Keep the energy
+  // budget tied to descent and arc length, never the number of input taps.
+  function pump(p, speed, x, driving, brake, dt) {
+    const running=driving && speed>4 && !brake && !p.manual && !p.slide && !p.popV;
+    const grade=Math.sin(p.grade), edge=Math.abs(p.steer);
+    const bank=clamp(-grade*2.35);
+    const turn=clamp((edge-.22)/.7);
+    const loaded=running && (p.pushT<=0 || p.pushT<p.pushDuration*(1-p.pushRelease));
+    const pressure=loaded ? Math.max(bank,turn-.14) : 0;
+    if (!running) p.storeDrop=p.storeTurn=p.returnImpulse=0;
+    if (loaded) {
+      const room=clamp(($t.top-speed)/6);
+      if(grade<-.105) p.storeDrop=clamp(p.storeDrop-dt*speed*grade*1.35);
+      else {
+        if(p.storeDrop>.24) p.returnImpulse+=p.storeDrop*1.03*room;
+        p.storeDrop=0;
+      }
+      if(p.steer*x>.06 && turn>.15) {
+        p.storeTurn+=turn*(.56+.44*turn)*speed*dt*.19;
+        // A long, uninterrupted carve has time for a second compression.
+        // Its extension offsets wheel scrub without taking a foot off.
+        if(p.storeTurn>=1.23) {
+          p.returnImpulse+=.89*room;
+          p.storeTurn=0;
+        }
+      } else {
+        if(p.storeTurn>.38) p.returnImpulse+=Math.min(1,p.storeTurn)*1.32*room;
+        p.storeTurn=0;
+      }
+      p.returnImpulse=Math.min(1.48,p.returnImpulse);
+    }
+    const impulse=Math.min(dt*8.6,p.returnImpulse);
+    p.returnImpulse-=impulse;
+    p.pumpDrive+=ease(impulse/(dt*8.6)-p.pumpDrive,impulse?26:9,dt);
+    p.pumpLoad+=ease(pressure*(1-.82*p.pumpDrive)-p.pumpLoad,17,dt);
+    return impulse;
   }
 
   // Past the convex part of a fast transition, release the wheels along
@@ -78,25 +137,45 @@ function createSkateRide() {
     const from = p.rayFrom, dir = p.rampDir;
     from.x=p.pos.x; from.y=p.feetY+1.25; from.z=p.pos.z;
     dir.x=Math.sin(p.skateDir); dir.z=Math.cos(p.skateDir);
+    // At speed a horizontal fence probe can pass a few centimetres over
+    // the coping. Keep rolling when the real line meets the quarterpipe.
+    const q=p.physics.quarter;
+    if(q) {
+      const z=(q.x-p.pos.x)*q.s+(q.z-p.pos.z)*q.c;
+      const angle=wrap(p.skateDir-q.yaw);
+      if(z>-4.2 && z<0 && Math.abs(angle)<.78) {
+        const x=(p.pos.x-q.x)*q.c-(p.pos.z-q.z)*q.s+z*Math.tan(angle);
+        if(x>pipe.left && x<pipe.right) return false;
+      }
+    }
     // Let the player carve or stop when facing a fence or a solid facade.
     const range = 1.17*speed*speed*Math.sin(2*p.rampPeak)/gravity;
     return p.physics.castRay(from,dir,range+.55)<0;
   }
-  // The foot push follows the actual animation contact window. At the start
-  // of a stroke, carry a small part of the rider's weight onto the front
-  // truck immediately. The remainder arrives when the back foot hits ground.
+  // A controlled initial weight shift starts the board. The rest of the
+  // stroke is delivered while the rear foot is planted.
+  // Shorten the contact window as speed rises so the foot travels about
+  // the same distance against the ground on every stroke.
   function push(p, v, dt) {
     if (p.pushT <= 0) {
-      p.pushT = $t.pushTime;
+      p.pushDuration=.59-.15*clamp(v/10);
+      p.pushT=p.pushDuration;
       p.pushes++;
-      const kick = Math.min($t.max-v, $t.pushKick * Math.max(.19,1-(v/$t.max)**2));
-      const start = kick * .21;
-      p.kick = kick - start;
-      v += start;
+      const kick=Math.min($t.max-v,($t.pushKick+.68*clamp((v-4)/3))*Math.max(.19,1-(v/$t.max)**2));
+      const start=kick*.34*clamp(1-v/3);
+      v+=start;
+      p.pushStartSpeed=v;
+      p.kick=kick-start;
+      p.pushPlant=.20+.07*clamp(v/5);
+      p.pushRelease=p.pushPlant+clamp(.78/(p.pushDuration*(v+p.kick*.56)),.145,.40);
     }
-    const last = p.pushT;
-    p.pushT = Math.max(0,last-dt);
-    return v + p.kick * (r4(p.pushT)-r4(last));
+    const last=p.pushT;
+    p.pushT=Math.max(0,last-dt);
+    function transfer(t) {
+      const u=clamp((1-t/p.pushDuration-p.pushPlant)/(p.pushRelease-p.pushPlant));
+      return u*u*(3-2*u);
+    }
+    return v+p.kick*(transfer(p.pushT)-transfer(last));
   }
 
   function roll(p, input, dt, wasSliding) {
@@ -113,20 +192,35 @@ function createSkateRide() {
       p.slideSide = x>0 ? -1 : 1;
     }
     p.recover = Math.max(0,p.recover-dt);
-    p.landingYaw *= Math.exp(-14*dt);
+    p.landingYaw += clamp(ease(-p.landingYaw,14,dt),-10*dt,10*dt);
     const gain = sampleSlope(p,dt);
     const pushing = forward || (!coast && v>$t.thps.autoFrom);
     const tuck = p.crouching && pushing;
-    const canPush = !coast && !brake && !p.slide && !p.manual && !p.crouching && !p.popV
-      && (v<5 || Math.abs(p.grade)<.18);
+    const fullTurn = Math.abs(x)>.4 && v>5.5;
+    const rolling = Math.abs(p.grade)>.115 || Math.abs(p.crossGrade)>.115;
+    const pumpKick = pump(p,v,x,forward,brake,dt);
+    if(rolling) p.pushGap=.145;
+    else p.pushGap=Math.max(0,p.pushGap-dt);
+    const canPush = !coast && !brake && !p.slide && !p.manual && !p.crouching && !p.popV && !p.wallPop
+      && (v<5 || Math.abs(p.grade)<.29);
+    const wantsPush=pushing && !p.recover && v<(forward?9.8:6.7) &&
+      (v<5 || !fullTurn && !p.pushGap && p.pumpLoad<.2);
+    p.repush=!!(p.pushT && canPush && wantsPush);
     if (!canPush) p.pushT=0;
-    else if (p.pushT || (pushing && !p.recover && v < $t.max*(forward?.955:.55)))
-      v = push(p,v,dt);
-    if (tuck) v += clamp((1-v/($t.max+1.35))*2) * $t.thps.crouchAccel * dt;
+    else if (p.pushT || wantsPush) v=push(p,v,dt);
+    // Keep an easy run-out in the arcade throttle range once the initial
+    // strokes are complete. Rolling off the throttle leaves a free coast.
+    if (forward && canPush && !p.recover && !rolling && v>9.8 &&
+        !p.pushT && p.pumpLoad<.08)
+      v+=dt*clamp(($t.max-v)*3.2,0,6.6)*(fullTurn?.56:1);
+    v+=pumpKick;
+    if (tuck) v += clamp((1-v/($t.max+1.35))*2.25) * $t.thps.crouchAccel * dt;
     const pace = clamp(v/$t.max);
     // Holding forward through a speed check now produces a short carve drift.
     // Pull back for a full stop. Grind lock always takes priority on a rail.
-    const drag = p.slide ? $t.slide*(forward?.49:1)*(.68+.48*pace) : $t.thps.brake*brake;
+    p.skidLoad+=ease(Number(p.slide)-p.skidLoad,p.slide?15:9,dt);
+    const scrub=p.skidLoad*(.68+.48*pace);
+    const drag=p.slide ? $t.slide*(forward?.5:1)*scrub : $t.thps.brake*brake;
     p.braking = p.slide ? (forward?.55:1) : brake;
     v -= dt*(drag + $t.roll + $t.drag*v*v*(tuck?.5:1));
     v += gain*dt;
@@ -136,17 +230,22 @@ function createSkateRide() {
 
     // Two time scales: turn the front truck with the stick, then bring the
     // velocity onto that heading. The tail slides farther at high speed.
-    const target = clamp(x/.94,-1,1);
+    const inputSteer=clamp(x/.94,-1,1);
+    const target=inputSteer*(.72+.28*Math.abs(inputSteer));
     const rate = !target ? cfg.centerRate : p.steer*target<0 ? 31 : cfg.steerRate-6*pace;
     p.steer += ease(target-p.steer,rate,dt);
     const yaw = $t.turn + ($t.turnFast-$t.turn)*pace;
     const turn = p.manual ? .62 : p.slide ? cfg.skidTurn : tuck ? .89 : 1;
+    const bankTurn=clamp(5.5*Math.sin(p.crossGrade)/Math.max(3,v),-.56,.56);
+    if(!p.slide && v>.5) p.facing+=bankTurn*dt;
     if (v>.1 || (target && !brake)) p.facing -= p.steer*yaw*turn*dt;
-    const grip = p.slide ? cfg.slideGrip+(1-pace)*4 : cfg.grip+(1-pace)*19;
+    const grip=(cfg.grip+19*(1-pace))*(1-p.skidLoad)+
+      (cfg.slideGrip+4*(1-pace))*p.skidLoad;
     const slip = clamp(wrap(p.facing-p.skateDir),-.52,.52);
-    p.skateDir = p.facing-slip*Math.exp(-grip*dt);
+    p.slip=slip*Math.exp(-grip*dt);
+    p.skateDir=p.facing-p.slip;
     if (!p.slide) v -= v * cfg.scrub*dt*pace*p.steer**2;
-    p.airTurnT = p.spinRate = 0;
+    p.tweakTime = p.spinHeld = p.airTurnT = p.spinRate = 0;
     p.spotTurn = null;
     return v;
   }
@@ -168,7 +267,27 @@ function createSkateRide() {
   function support(p,controller,step) {
     const contact=controller.computedGrounded();
     p.seam=p.grounded && !contact && step.y>0;
+    // The controller's ground probe extends beyond the wheel plane. At
+    // a lip that probe can touch the edge while the board clears it.
+    if(!p.grounded && contact && step.y<=p.move.y+.00001 &&
+       controller.numComputedCollisions()===0) return false;
+    // On the uphill side of a gap, the bank can catch both trucks before
+    // the apex. A rising capsule sliding along that bank has already landed.
+    if(!p.grounded && p.vel.y>0 && step.y>p.move.y+.0005) {
+      for(let i=0;i<controller.numComputedCollisions();i++) {
+        const n=controller.computedCollision(i).normal1;
+        if(n.y>.72 && n.x*p.vel.x+n.y*p.vel.y+n.z*p.vel.z<0) return true;
+      }
+    }
     return (contact || p.seam) && p.vel.y<=0;
+  }
+
+  function snapDepth(p,dt) {
+    if(!p.grounded) return .008;
+    if(p.grind.cooldown>0) return .03;
+    // Let wheels leave a horizontal kerb or rail along its tangent. On a
+    // continuous downslope allow space for the next truck contact.
+    return Math.min(qt.stepHeight,.09+p.skateSpeed*dt*Math.max(0,-Math.sin(p.grade)));
   }
 
   // Rapier can occasionally return a zero horizontal step on perfectly flat
@@ -209,13 +328,14 @@ function createSkateRide() {
   }
   function launch(p, speed) {
     const automatic = !p.popV;
-    const angle = clamp(automatic ? p.rampPeak : p.takeoffGrade-.035,0,.62);
+    const angle = clamp(automatic ? p.rampPeak+.037 : p.takeoffGrade-.035,0,.62);
     const up = speed*Math.sin(angle);
     p.launchGrade = angle;
     // Transfer, don't duplicate, the uphill component of the run-in.
     // An ollie adds an active pop, rolling through adds a smaller leg pump.
-    p.popSpeed = p.vel.y = automatic ? up*1.17 : p.popV + Math.min(4.5,.75*up);
+    p.popSpeed = p.vel.y = automatic ? up*1.04 : p.popV + Math.min(4.2,.81*up);
     p.grounded = false;
+    p.crossGrade=p.slip=p.pumpDrive=p.pumpLoad=p.storeDrop=p.storeTurn=p.returnImpulse=0;
     if (!automatic) p.ollies++;
     p.rise = p.rampPeak = 0;
     p.spotTurn = null;
@@ -223,18 +343,42 @@ function createSkateRide() {
     return speed*Math.cos(angle);
   }
 
-  // Predict where the board will land, not where the rider would fall
-  // straight down. Refit the ballistic arc to the upcoming surface once
-  // per fixed step. Camera, stance and trick input share the same result.
+  // Break the first prediction into short ballistic chords. In particular
+  // the *first* face of a bank may intercept an ollie that would otherwise
+  // land on its far side. Refit to that same plane on subsequent ticks.
+  function traceArc(p,guess) {
+    const {x:vx,y:vy,z:vz}=p.vel;
+    const origin=p.rayFrom, dir=p.rampDir, normal=p.touchNormal;
+    const duration=Math.min(1.7,guess+.47);
+    dir.x=vx; dir.z=vz;
+    // At 100 ms the chord misses the true arc by at most 25 mm,
+    // approximately the clearance of the lower capsule.
+    for(let t=0;t<duration;t+=.1) {
+      origin.x=p.pos.x+t*vx;
+      origin.z=p.pos.z+t*vz;
+      origin.y=p.feetY+t*(vy-.5*gravity*t);
+      dir.y=vy-gravity*(t+.05);
+      const step=p.physics.castRayNormal(origin,dir,.1,normal);
+      if(step<0 || normal.y<.65)continue;
+      dir.y=0;
+      return t+step;
+    }
+    dir.y=0;
+    return guess;
+  }
+
+  // Refit once per fixed step. Camera, stance and trick input share the
+  // landing time. Include the capsule skin above sloped contacts.
   function forecast(p,dt) {
     if (p.grounded) {
       p.touchTime=p.touchGrade=p.launchGrade=0;
       return;
     }
     const vy=p.vel.y, from=p.rayFrom, normal=p.touchNormal;
-    const guess=p.touchTime ? Math.max(0,p.touchTime-dt) : Math.max(.02,2*vy/gravity);
+    const guess=p.touchTime ? Math.max(0,p.touchTime-dt) : traceArc(p,Math.max(.02,2*vy/gravity));
     from.x=p.pos.x+p.vel.x*guess;
-    from.y=p.feetY+1.7;
+    const height=Math.max(1.7,guess*(vy-.5*gravity*guess)+1.2);
+    from.y=p.feetY+height;
     from.z=p.pos.z+p.vel.z*guess;
     const hit=p.physics.castRayNormal(from,p.rayDown,12,normal);
     if (hit<0 || normal.y<.65) {
@@ -242,17 +386,17 @@ function createSkateRide() {
       p.touchGrade=0;
       return;
     }
-    const delta=hit-1.72;
+    const delta=hit-height-.02-(qt.radius+.02)*(1/normal.y-1);
     const slope=-(normal.x*Math.sin(p.skateDir)+normal.z*Math.cos(p.skateDir))/normal.y;
     // Near contact the inclined landing plane also changes closure speed.
-    const rate=guess<.26 ? p.skateSpeed*slope : 0;
+    const rate=p.skateSpeed*slope;
     const speed=vy-rate;
     const disc=speed*speed+2*gravity*(delta+rate*guess);
     p.touchTime=Math.max(.001,(speed+Math.sqrt(Math.max(0,disc)))/gravity);
     p.touchGrade=Math.atan(slope);
   }
 
-  function rotate(p, input, dt) {
+  function rotate(p, input, dt, vert=false) {
     const buttons = input.btn, cfg = $t.thps;
     p.steer = p.braking = 0;
     const turn = buttons?.rt || buttons?.x ? 0 : input.moveX;
@@ -265,37 +409,74 @@ function createSkateRide() {
     const steer = shoulder ? 0 : turn * (1-commit) * .84 * dt;
     p.skateDir -= steer;
     p.facing -= steer;
-    const drive = turn * commit + shoulder*cfg.spinFast;
-    // Spot a landing as the legs extend. Never teleport the rider onto the
-    // target heading: late or over-rotated spins still scrub speed on impact.
-    const time=p.touchTime;
-    if (drive && (time>.22 || drive*p.spinRate<0)) p.spotTurn=null;
-    if (p.spotTurn==null && Math.abs(p.airSpin)>.03 && time>.09 && (!drive || time<.22)) {
-      const forecast=p.airSpin+p.spinRate*(drive ? time-.043 : .078);
-      const target=Math.round(forecast/Math.PI)*Math.PI;
-      const reach=target-p.airSpin;
-      const brakeTravel=p.spinRate*Math.abs(p.spinRate)/250;
-      const overshoot=(brakeTravel-reach)*Math.sign(p.spinRate);
-      if (overshoot<.6 && Math.abs(forecast-target)<1.31 &&
-          Math.abs(reach)<Math.min(13.5*time,1+.21*Math.abs(p.spinRate)))
-        p.spotTurn=target;
+    const drive = clamp(turn*commit+shoulder*cfg.spinFast,-cfg.spinFast,cfg.spinFast);
+    // Build angular momentum into the tuck, then open out before touchdown.
+    // Aim at a complete half-turn, provided the rider can physically reach it
+    // within the time left. A released shoulder lets the arms brake earlier.
+    const time=Math.max(dt,p.touchTime);
+    const cap=vert?8.6:13.24, accel=vert?102:142;
+    const driven=drive*$t.airSpin*(vert?.60:1);
+    const changing=Math.sign(drive)!==p.spinHeld;
+    if (changing) {
+      p.spotTurn=null;
+      p.tweakTime=0;
     }
-    if (p.spotTurn==null) p.spinRate += ease(drive*$t.airSpin-p.spinRate,drive?18:26,dt);
-    else {
-      const delta=p.spotTurn-p.airSpin;
-      const target=clamp(delta*1.35/clamp(time,.044,.19),-13.25,13.25);
-      p.spinRate += clamp(target-p.spinRate,-125*dt,125*dt);
+    p.spinHeld=Math.sign(drive);
+    if(p.spotTurn===null && drive*p.spinRate>=0) {
+      if(drive) {
+        const base=driven*(time-.5*Math.abs(driven-p.spinRate)/accel-.048);
+        const travel=cap*time-.5*((cap-Math.sign(drive)*p.spinRate)**2+cap*cap)/accel;
+        let target=Math.round((p.airSpin+base)/Math.PI)*Math.PI;
+        if((target-p.airSpin)*Math.sign(drive)>travel+.08 && travel>0)target-=Math.sign(drive)*Math.PI;
+        if(time>.14 && (target-p.airSpin)*Math.sign(drive)>.35)
+          p.spotTurn=target;
+        else if(time<Math.PI/cap+cap/accel && Math.abs(p.spinRate)<3) {
+          // A late shoulder input can still tweak the deck a little and
+          // return it below the rider. It cannot fit another full 180.
+          p.spotTurn=Math.round(p.airSpin/Math.PI)*Math.PI;
+          p.tweakTime=time;
+        }
+      } else if(Math.abs(p.airSpin)>.02 && time>.06) {
+        const coast=p.spinRate*.067;
+        const nearest=Math.round((p.airSpin+coast)/Math.PI)*Math.PI;
+        p.spotTurn=nearest;
+      }
     }
+    let target=driven;
+    if(p.spotTurn!==null) {
+      const remaining=p.spotTurn-p.airSpin;
+      if(drive && p.tweakTime) {
+        const t=clamp((time-dt)/p.tweakTime);
+        const tweak=Math.min(.5,p.tweakTime**2*4.8)*Math.sign(drive)*Math.sin(t*Math.PI)**2;
+        target=(remaining+tweak)/dt;
+      } else if(drive) {
+        // Reserve a final deceleration arc; on departure add the ramp-up
+        // time needed to reach cruise. Replan if the catch surface changes.
+        const dir=Math.sign(remaining);
+        const accelTime=clamp((Math.abs(driven)-p.spinRate*dir)/accel,0,.1);
+        const brakeTime=Math.abs(driven)/accel;
+        const cruise=(remaining-.5*accelTime*p.spinRate)/Math.max(dt,time-.5*(brakeTime+accelTime));
+        const margin=.5*accel*dt;
+        const decel=Math.sqrt(margin*margin+2*accel*Math.abs(remaining))-margin;
+        target=dir*Math.min(Math.abs(cruise),decel);
+      } else {
+        target=remaining*1.35/clamp(time,.048,clamp(Math.abs(remaining)*.14,.155,.29));
+      }
+    }
+    const change=accel*dt;
+    p.spinRate=clamp(p.spinRate+clamp(target-p.spinRate,-change,change),-cap,cap);
     p.facing -= p.spinRate*dt;
     p.airSpin += p.spinRate*dt;
   }
-  function land(p,speed) {
-    const slope=p.grade=p.skateGrade(p.pos.x,p.feetY,p.pos.z,p.skateDir);
-    const drop=p.impact;
-    // Absorb the normal component, carry the tangent through a downslope.
-    // Keep an arcade safety margin on a steep uphill catch.
-    p.impact=Math.max(0,drop*Math.cos(slope)+speed*Math.sin(slope));
-    speed=clamp(speed*Math.cos(slope)-drop*Math.sin(slope),speed*.62,$t.top);
+  function land(p,speed,vert=false) {
+    if (!vert) {
+      const slope=p.grade=p.skateGrade(p.pos.x,p.feetY,p.pos.z,p.skateDir);
+      const drop=p.impact;
+      // Absorb the normal component, carry the tangent through a downslope.
+      // Keep an arcade safety margin on a steep uphill catch.
+      p.impact=Math.max(0,drop*Math.cos(slope)+speed*Math.sin(slope));
+      speed=clamp(speed*Math.cos(slope)-drop*Math.sin(slope),speed*.62,$t.top);
+    }
     const angle = wrap(p.facing-p.skateDir);
     const reverse = Math.abs(angle)>Math.PI/2;
     if (reverse) p.fakie = !p.fakie;
@@ -309,7 +490,35 @@ function createSkateRide() {
     p.lastY=p.pos.y;
     p.popSpeed = p.takeoffGrade = p.rampPeak = p.rise = 0;
     p.recover = p.impact>$t.push.minImpact ? .11+.12*hard+.08*Math.abs(slip) : 0;
-    p.safe.x=p.pos.x; p.safe.y=p.pos.y; p.safe.z=p.pos.z;
+    if (!vert) {p.safe.x=p.pos.x; p.safe.y=p.pos.y; p.safe.z=p.pos.z;}
+  }
+
+  // Give a straight, held grind approach enough run-up for a real pop.
+  // Probe only the short path the wheels will cover on their way up.
+  // Power slides alongside a rail and already airborne tricks stay free.
+  function railApproach(p,input,edges) {
+    if(!p.grounded || p.crouching || input.btn?.a || p.manual || p.skateSpeed<4 ||
+       input.moveY<.3 || Math.abs(input.moveX)>.34) return;
+    const s=Math.sin(p.skateDir), c=Math.cos(p.skateDir);
+    const probe=p.grind.probe??={};
+    const look=.18*p.skateSpeed;
+    if(!edges.find(probe,p.pos.x+s*look,p.feetY,p.pos.z+c*look,s,c,false))return;
+    const e=probe.edge;
+    const x=e.x+probe.t*e.dx-p.pos.x, z=e.z+probe.t*e.dz-p.pos.z;
+    const rise=e.y+e.dy*probe.t-p.feetY;
+    const start=probe.dir>0?0:e.length;
+    const gap=(e.x+start*e.dx-p.pos.x)*s+(e.z+start*e.dz-p.pos.z)*c;
+    if(e.length<3 || Math.abs(e.dx*s+e.dz*c)<.8 || rise<.17 ||
+       Math.abs(x*c-z*s)>.32 || gap<.15*p.skateSpeed+.08) return;
+    p.popV=Math.sqrt(2*gravity*(rise+.075));
+  }
+  function releaseRail(p,dt) {
+    const rail=p.grind;
+    if(!rail.yaw) return;
+    if(!rail.exit) rail.from=rail.yaw;
+    rail.exit=(rail.exit||0)+dt;
+    const t=clamp(rail.exit/.199);
+    rail.yaw=rail.from*(1-t*t*(3-2*t));
   }
 
   // Enter lengthwise for a truck grind, or turn the deck across the rail
@@ -322,13 +531,30 @@ function createSkateRide() {
       return false;
     }
     const entering = !rail.edge;
-    if (entering && !edges.find(rail,p.pos.x,p.feetY,p.pos.z,
-        Math.sin(p.skateDir),Math.cos(p.skateDir),false)) return false;
+    if (entering) {
+      if (!edges.find(rail,p.pos.x,p.feetY,p.pos.z,
+          Math.sin(p.skateDir),Math.cos(p.skateDir),false)) {
+        railApproach(p,input,edges);
+        return false;
+      }
+      const e=rail.edge;
+      const drop=p.feetY-e.y-e.dy*rail.t;
+      if(!p.grounded && drop>.055-p.vel.y*dt) {
+        rail.edge=null;
+        return false;
+      }
+      // Do not skip the remaining distance to a rail end. Start the
+      // approach at the projection on the extended centre line.
+      rail.before=Math.min(0,rail.dir*((p.pos.x-e.x)*e.dx+(p.pos.z-e.z)*e.dz-rail.t));
+    }
     const slope=rail.edge.dy*rail.dir;
     let speed=clamp(p.skateSpeed-(cfg.friction+gravity*.56*slope)*dt,0,$t.top);
-    if (!rail.advance(edges,speed*dt)) { rail.stop(); return false; }
+    rail.before+=speed*dt;
+    if (!rail.advance(edges,Math.max(0,rail.before))) { rail.stop(); return false; }
+    rail.before=Math.min(0,rail.before);
     const e=rail.edge, dx=e.dx*rail.dir, dz=e.dz*rail.dir;
-    const yaw=Math.atan2(dx,dz), x=e.x+e.dx*rail.t, z=e.z+e.dz*rail.t;
+    const yaw=Math.atan2(dx,dz);
+    const x=e.x+e.dx*rail.t+dx*rail.before, z=e.z+e.dz*rail.t+dz*rail.before;
     const y=e.y+e.dy*rail.t+Df+.025;
     let reverse=false;
     if (entering) {
@@ -339,13 +565,13 @@ function createSkateRide() {
       const side = Math.abs(Math.sin(deck))>.36 ? Math.sign(Math.sin(deck)) : 0;
       rail.across = side;
       rail.title = side ? 'Boardslide' : '50-50 Grind';
-      rail.yaw = deck;
-      rail.time = rail.distance = 0;
+      rail.from = deck;
+      rail.time = rail.exit = rail.distance = 0;
       rail.balance = .12*Math.sin(approach);
       rail.drift = .19*(Math.sign(approach)||1);
-      rail.offsetX = p.pos.x + p.vel.x*dt - x;
-      rail.offsetZ = p.pos.z + p.vel.z*dt - z;
-      rail.offsetY = clamp(p.pos.y - y,0,.36);
+      rail.offsetX = p.pos.x + Math.sin(p.skateDir)*speed*dt - x;
+      rail.offsetZ = p.pos.z + Math.cos(p.skateDir)*speed*dt - z;
+      rail.offsetY = clamp(p.pos.y-y,-.65,.36);
       speed *= 1-.08*Math.sin(approach)**2;
     }
     rail.time+=dt;
@@ -361,23 +587,40 @@ function createSkateRide() {
     const w=1-clamp(rail.time/.125), remain=w*w*(3-2*w);
     const target=p.move;
     target.x=x+rail.offsetX*remain;
-    target.y=y+rail.offsetY*remain;
+    target.y=y+rail.offsetY*Math.max(0,1-rail.time/.097)**2;
     target.z=z+rail.offsetZ*remain;
     if (!p.physics.clearForBoard(target)) {
-      target.x=x; target.y=y; target.z=z;
+      if(rail.offsetY<0 && p.physics.clearForBoard(p.pos)) {
+        // A very late catch at the end post can only advance once the
+        // trucks have cleared it. Keep the vertical arc and shorten the
+        // horizontal part of the step instead of warping onto the bar.
+        const moveX=target.x-p.pos.x, moveZ=target.z-p.pos.z;
+        let fraction=1;
+        do {
+          fraction=fraction>.13?.5*fraction:0;
+          target.x=p.pos.x+moveX*fraction;
+          target.z=p.pos.z+moveZ*fraction;
+        } while(fraction && !p.physics.clearForBoard(target));
+        rail.before-=Math.max(0,(1-fraction)*(moveX*dx+moveZ*dz));
+      } else {
+        target.y=y;
+        rail.offsetY=0;
+      }
       if (!p.physics.clearForBoard(target)) {rail.stop();return false;}
     }
     if (!p.grounded) {
       p.landCount++; p.impact=Math.max(0,-p.vel.y); p.landingError=0;
     }
     if (reverse) p.fakie = !p.fakie;
-    rail.yaw += ease(rail.across*Math.PI/2-rail.yaw,20,dt);
-    rail.distance+=speed*dt;
+    const u=clamp(rail.time/.165);
+    rail.yaw=rail.from+(rail.across*Math.PI/2-rail.from)*u*u*(3-2*u);
+    if(!rail.before) rail.distance+=speed*dt;
     p.skateSpeed=p.speed=speed;
     p.skateDir=p.facing=yaw;
     p.grade=Math.atan(e.dy*rail.dir);
     p.launchGrade=p.touchTime=p.touchGrade=p.rampPeak=p.rise=0;
     p.lastY=target.y;
+    p.crossGrade=p.slip=p.pumpDrive=p.pumpLoad=p.storeDrop=p.storeTurn=p.returnImpulse=0;
     p.pushT=p.steer=p.braking=p.landingYaw=p.spinRate=p.airTurnT=p.blocked=p.popSpeed=p.takeoffGrade=0;
     p.grounded=true; p.state='idle';
     p.vel.x=dx*speed; p.vel.z=dz*speed; p.vel.y=0;
@@ -385,7 +628,265 @@ function createSkateRide() {
     p.physics.playerBody.setNextKinematicTranslation(p.pos);
     return true;
   }
-  return {gravity, charge, grab, roll, prepareMove, movement, support, deflect, crest, launch, forecast, rotate, land, grind};
+  // A concrete quarter pipe at the dead end of the park. A single
+  // profile generates the painted riding surface and the Rapier collision
+  // mesh. The board follows that same arc when the bank becomes too steep
+  // to climb with the ordinary upright walking capsule.
+  const pipe={left:-9.2,right:5.2,start:39.6,radius:1.28,back:41.38};
+  function quarter(physics,paint,box,banner) {
+    const {left,right,start,radius,back}=pipe;
+    const steps=24, base=Ge.deck, lip=start+radius, top=base+radius;
+    const vertices=[], indices=[], colors=new Map();
+    function point(x,y,z) {
+      vertices.push(x,y,-z);
+      return vertices.length/3-1;
+    }
+    function triangle(a,b,c,color) {
+      const bucket=colors.get(color) || [];
+      bucket.push(a,b,c);
+      indices.push(a,b,c);
+      colors.set(color,bucket);
+    }
+    function face(a,b,c,d,color) {
+      triangle(a,b,c,color);
+      triangle(a,c,d,color);
+    }
+    const l=point(left,base-.12,start), r=point(right,base-.12,start);
+    const lBack=point(left,base-.12,back), rBack=point(right,base-.12,back);
+    const section=(z,y)=>[point(left,y,z),point(right,y,z)];
+    let prev=section(start,base);
+    face(l,r,prev[1],prev[0],oH);
+    face(l,lBack,rBack,r,oH);
+    triangle(l,prev[0],lBack,oH);
+    triangle(r,rBack,prev[1],oH);
+    for(let i=1;i<=steps;i++) {
+      const t=i*Math.PI/(2*steps), row=section(start+radius*Math.sin(t),top-radius*Math.cos(t));
+      const paint=i===steps?Yo:i===steps-1?aH:i===steps-2?oH:i===steps-5?Qb:'#a0abab';
+      face(prev[0],prev[1],row[1],row[0],paint);
+      triangle(prev[0],row[0],lBack,oH);
+      triangle(prev[1],rBack,row[1],oH);
+      prev=row;
+    }
+    const end=section(back,top);
+    face(prev[0],prev[1],end[1],end[0],oH);
+    triangle(prev[0],end[0],lBack,oH);
+    triangle(prev[1],rBack,end[1],oH);
+    face(end[1],rBack,lBack,end[0],Yo);
+    for(const [color,bucket] of colors) {
+      const geo=new Pe;
+      geo.setAttribute('position',new ee(vertices,3));
+      geo.setIndex(bucket);
+      geo.computeVertexNormals();
+      paint(geo,color);
+    }
+    // A round coping, end caps and distance marks share the park draw.
+    const center=(left+right)*.5;
+    paint(new Qt(.044,.044,right-left+.08,10).rotateZ(Math.PI/2)
+      .translate(center,top+.015,-lip),rH);
+    for(let i=0;i<24;i++) {
+      const color=i%4?Qb:M3;
+      paint(new Vt(.11,.015,i%4?.18:.32).translate(left+.30+.60*i,top+.01,-lip-.23),color);
+    }
+    for(let i=0;i<vertices.length;i+=3) {
+      const w=vf(vertices[i],-vertices[i+2]);
+      vertices[i]=w.x;
+      vertices[i+1]+=Ge.floor;
+      vertices[i+2]=w.z;
+    }
+    physics.addTrimesh(new Float32Array(vertices),new Uint32Array(indices));
+    const a=vf(left,lip), b=vf(right,lip), y=Ge.floor+top+.05;
+    physics.edges.add(a.x,y,a.z,b.x,y,b.z);
+    const anchor=vf(0,start);
+    physics.quarter={x:anchor.x,z:anchor.z,y:Ge.floor+base,
+      c:Math.cos(Ge.yaw),s:Math.sin(Ge.yaw),yaw:Math.PI+Ge.yaw};
+    // The park sign spans the exit instead of sitting across the flight
+    // path. Its posts have different lengths because the path slopes down.
+    banner(10,5.48,41.5,8.6);
+    box(10,4.27,41.5,8.74,.14,.23,Yo,true);
+    for(const x of [6.2,13.8]) {
+      const base=v1(x,41.5), high=4.24-base;
+      box(x,base+.5*high,41.5,.15,high,.15,Yo,true);
+      box(x,base+.17,41.5,.24,.34,.24,oH);
+      box(x,base+.35,41.5,.24,.035,.24,aH);
+    }
+  }
+
+  function enterVert(p,input,speed,dt) {
+    const q=p.physics.quarter;
+    if(p.wallPop) {
+      p.popV=p.wallPop;
+      p.wallPop=0;
+    }
+    if(!q||!p.grounded||p.manual||p.slide||p.braking||speed<1.6 ||
+       Math.abs(p.feetY-q.y)>.66 || Math.abs(p.pos.x-q.x)>11 || Math.abs(p.pos.z-q.z)>6)
+      return false;
+    const x=(p.pos.x-q.x)*q.c-(p.pos.z-q.z)*q.s;
+    const z=-(p.pos.x-q.x)*q.s-(p.pos.z-q.z)*q.c;
+    const angle=wrap(p.skateDir-q.yaw), along=speed*Math.cos(angle);
+    const side=-speed*Math.sin(angle);
+    if(z>.86 || along<1.5 || Math.abs(angle)>.77 ||
+       x<pipe.left+.43 || x>pipe.right-.43) return false;
+    const sign=side===0?1:Math.sign(side);
+    const room=sign>0 ? pipe.right-.4-x : x-pipe.left-.4;
+    if(room<Math.abs(side)*.32) return false;
+    if(z+along*dt<0) {
+      // The final few frames of the run-in load the same pop at the lip.
+      // Turning away immediately releases it as an ordinary street ollie.
+      if(p.popV && along>7 && -z<along*.15) {
+        p.wallPop=p.popV;
+        p.popV=0;
+      }
+      return false;
+    }
+    const cross=sign*Math.min(Math.abs(side),room/1.4);
+    const inDir=p.skateDir;
+    const arc=Math.sign(side||1)*(Math.PI-2*Math.abs(angle));
+    // A short ollie can touch the bottom third of the wall above the
+    // entry. Start at its actual contact and blend out the capsule offset.
+    const h=pipe.radius+q.y+.025-p.feetY;
+    const a=z>0?Math.atan2(z,h):z/pipe.radius;
+    const offset=z>0?pipe.radius-Math.hypot(z,h):0;
+    if(Math.abs(offset)>.25)return false;
+    const initial=Math.sqrt(along*along+2*gravity*pipe.radius*(1-Math.cos(Math.max(0,a))));
+    p.vert={phase:'up',x,z,t:0,pitch:0,u:along,v:cross,a,offset,
+      inDir,outDir:inDir-arc,boost:0,dx:0,dz:0,initial,
+      lipPitch:Math.min(1.42,Math.PI/2-Math.abs(angle)),
+      rollback:initial*initial<2*gravity*pipe.radius};
+    p.blocked=0;
+    p.pushT=p.repush=p.pumpDrive=p.storeDrop=p.storeTurn=p.returnImpulse=0;
+    p.crossGrade=p.slip=p.steer=p.seam=p.rise=p.rampPeak=p.takeoffGrade=0;
+    p.tweakTime=p.spinHeld=0;
+    p.spotTurn=null;
+    return rideVert(p,input,dt);
+  }
+  function leaveVert(p) {
+    const v=p.vert;
+    if(!v) return;
+    // On dismount or a new obstacle resume the street controller at its
+    // last clear upright capsule position rather than inside the wall.
+    p.pos.x+=v.dx;
+    p.pos.z+=v.dz;
+    p.vert=null;
+    p.grounded=false;
+    p.vel.y=Math.min(0,p.vel.y);
+  }
+  function rideVert(p,input,dt) {
+    const q=p.physics.quarter, v=p.vert, radius=pipe.radius;
+    const lip=Math.PI/2;
+    if(v.phase==='up' && p.popV>0) v.boost=p.popV;
+    if(v.phase==='down' && p.popV>0) v.exitPop=p.popV;
+    p.popV=0;
+    let rollTime=dt;
+    if(v.phase==='air') {
+      rotate(p,input,dt,true);
+      v.flight+=dt;
+      p.touchTime=Math.max(0,v.duration-v.flight);
+      v.t=clamp(v.flight/v.duration);
+      const t=clamp((v.t-.06)/.88), turn=t*t*(3-2*t);
+      p.skateDir=v.inDir+turn*(v.outDir-v.inDir);
+      p.facing=p.skateDir-p.airSpin;
+      if(v.flight>=v.duration) {
+        // The wheels reach the coping partway through this tick. Integrate
+        // the unused fraction down the wall so there is no one-frame stop.
+        rollTime=v.flight-v.duration;
+        v.phase='down';
+        v.u=-Math.max(3,p.popSpeed-.45*v.boost-.13);
+        p.impact=.22*p.popSpeed;
+        p.touchTime=p.vel.y=p.launchGrade=p.touchGrade=0;
+        p.landCount++;
+        p.grounded=true;
+        land(p,Math.hypot(v.u,v.v),true);
+        v.u=-Math.sqrt(Math.max(2,p.skateSpeed*p.skateSpeed-v.v*v.v));
+      }
+    }
+    if(v.phase!=='air') {
+      // Split the gravity step across the arc. On an under-speed run,
+      // reverse at the actual stall point and come down riding fakie.
+      const half=.5*gravity*rollTime;
+      v.u-=half*Math.sin(Math.max(0,v.a));
+      v.a+=v.u*rollTime/radius;
+      v.u-=half*Math.sin(Math.max(0,v.a));
+      if(v.phase==='up' && v.u<0) {
+        v.phase='down';
+        p.fakie=!p.fakie;
+        v.rollback=true;
+      }
+      const up=v.phase==='up';
+      if(v.rollback) {
+        const t=v.t=clamp(.5-.5*v.u/v.initial);
+        const turn=wrap(v.outDir-v.inDir-Math.PI);
+        p.skateDir=p.facing=v.inDir+turn*t*t*(3-2*t)+(up?0:Math.PI);
+      }
+      p.pumpLoad+=ease((up?.86:.22)-p.pumpLoad,17,dt);
+      p.pumpDrive+=ease((up?0:.91)-p.pumpDrive,15,dt);
+      if(v.a>=lip && up && !v.rollback) {
+        // Cross the last few centimetres of the arc, then spend the rest
+        // of this tick in flight along the vertical tangent.
+        const over=(v.a-lip)*radius;
+        const atLip=Math.sqrt(v.u*v.u+2*gravity*over);
+        v.flight=Math.min(dt,2*over/Math.max(.01,atLip+v.u));
+        v.a=lip;
+        v.phase='air';
+        const side=Number(!!input.btn?.rb)-Number(!!input.btn?.lb);
+        if(side && side*(v.outDir-v.inDir)>0 && Math.abs(v.outDir-v.inDir)>2.7)
+          v.outDir-=side*2*Math.PI;
+        p.popSpeed=clamp(atLip+.57*v.boost+.72,3.8,16);
+        p.launchGrade=v.lipPitch;
+        p.touchGrade=-v.lipPitch;
+        v.duration=2*p.popSpeed/gravity;
+        p.touchTime=v.duration-v.flight;
+        v.t=v.flight/v.duration;
+        p.airSpin=p.spinRate=p.airTurnT=p.pumpLoad=p.pumpDrive=p.lipGrace=0;
+        p.grounded=false;
+        if(v.boost) p.ollies++;
+      }
+      p.skateSpeed=Math.hypot(v.u,v.v);
+      if(v.a<=0 && !up) {
+        p.vert=null;
+        p.lastY=q.y+Df+.025;
+        p.pushGap=.24;
+        if(v.exitPop) p.queuedPop=v.exitPop;
+      }
+    }
+    let height;
+    if(v.phase==='air') {
+      height=radius+v.flight*(p.popSpeed-.5*gravity*v.flight);
+      v.pitch=v.lipPitch*Math.cos(v.t*Math.PI);
+      v.z=radius;
+      p.vel.y=p.popSpeed-gravity*v.flight;
+    } else {
+      v.offset*=Math.exp(-20*dt);
+      height=radius-(radius-v.offset)*Math.cos(Math.max(0,v.a));
+      v.z=(radius-v.offset)*Math.sin(v.a);
+      v.pitch=(v.phase==='up'?1:-1)*Math.min(1.42,
+        Math.asin(Math.sin(Math.max(0,v.a))*Math.sin(v.lipPitch)));
+    }
+    p.grade=v.pitch;
+    const left=pipe.left+.37, right=pipe.right-.37;
+    const limit=v.v<0?v.x-left:right-v.x;
+    v.v=Math.sign(v.v)*Math.min(Math.abs(v.v),Math.max(0,limit*4));
+    v.x+=v.v*dt;
+    const x=q.x+v.x*q.c-v.z*q.s, z=q.z-v.x*q.s-v.z*q.c;
+    const y=q.y+height+Df+.025;
+    // At steep angles keep the capsule on the rider's side of the
+    // concrete. The render and wire positions are the wheel contact.
+    const shift=(qt.radius+.06)*Math.sin(Math.max(0,v.a));
+    const target=p.move;
+    target.x=x+q.s*shift; target.y=y; target.z=z+q.c*shift;
+    if(!p.physics.clearForBoard(target)) {
+      leaveVert(p);
+      return false;
+    }
+    v.dx=q.s*shift; v.dz=q.c*shift;
+    p.vel.x=(x-p.pos.x)/dt;
+    p.vel.z=(z-p.pos.z)/dt;
+    p.pos.x=x; p.pos.y=y; p.pos.z=z;
+    p.speed=p.skateSpeed;
+    p.state=p.grounded?'idle':p.vel.y>0?'jump':'fall';
+    p.physics.playerBody.setNextKinematicTranslation(target);
+    return true;
+  }
+  return {quarter,pipe,enterVert,rideVert,leaveVert,gravity, charge, grab, roll, prepareMove, movement, support, snapDepth, deflect, crest, launch, forecast, rotate, land, grind, releaseRail};
 }
 
 export function improveSkate(source) {
@@ -399,14 +900,19 @@ export function improveSkate(source) {
     if (i<0 || j<=i || j-i>limit) throw Error('Skate block changed: '+from);
     edit(source.slice(i,j),text);
   }
-  edit('class uY{','const SkateRide=('+createSkateRide.toString()+')();class uY{braking=0;takeoffGrade=0;lipGrace=0;queuedPop=0;rise=0;rampPeak=0;lastY=0;touchTime=0;touchGrade=0;launchGrade=0;spotTurn=null;seam=false;rampDir={x:0,y:0,z:0};touchNormal={x:0,y:1,z:0};');
-  edit('resetRide(){this.grind.edge=null','resetRide(){this.seam=false,this.spotTurn=null,this.lastY=this.pos.y,this.touchTime=this.touchGrade=this.launchGrade=this.rampPeak=this.rise=this.braking=this.takeoffGrade=this.lipGrace=this.queuedPop=this.grind.yaw=this.grind.balance=0,this.grind.edge=null');
+  edit('I(-2,Ge.deck+1.91,41.5,14.6)','SkateRide.quarter(a,M,k,I)');
+  edit('stopSkate(){this.player.skating&&(', 'stopSkate(){this.player.skating&&(SkateRide.leaveVert(this.player),');
+  edit('this.stepSkate(t,s);return', 'this.stepSkate(t,s);this.airAge=this.grounded?0:this.airAge+s;return');
+  edit('this.flipBuf.t-=t','this.flipBuf.t-=e.wallPop||e.vert?.phase==="up"||e.vert?.exitPop?0:t');
+  const rolling='airAge=0;wallPop=0;spinHeld=0;tweakTime=0;pushGap=0;pushDuration=.59;pushPlant=.27;pushRelease=.67;pushStartSpeed=0;crossGrade=0;slip=0;skidLoad=0;pumpLoad=0;pumpDrive=0;storeDrop=0;storeTurn=0;returnImpulse=0;vert=null;';
+  edit('class uY{','const SkateRide=('+createSkateRide.toString()+')();class uY{'+rolling+'braking=0;takeoffGrade=0;lipGrace=0;queuedPop=0;rise=0;rampPeak=0;lastY=0;touchTime=0;touchGrade=0;launchGrade=0;spotTurn=null;seam=false;rampDir={x:0,y:0,z:0};touchNormal={x:0,y:1,z:0};');
+  edit('resetRide(){this.grind.edge=null','resetRide(){this.vert=null,this.wallPop=this.tweakTime=this.spinHeld=this.airAge=this.pushGap=this.skidLoad=this.slip=this.crossGrade=this.pumpLoad=this.pumpDrive=this.storeTurn=this.storeDrop=this.returnImpulse=0,this.seam=false,this.spotTurn=null,this.lastY=this.pos.y,this.touchTime=this.touchGrade=this.launchGrade=this.rampPeak=this.rise=this.braking=this.takeoffGrade=this.lipGrace=this.queuedPop=this.grind.yaw=this.grind.balance=0,this.grind.edge=null');
   edit('pushKick:2.8,handling:{steerRate:10,centerRate:15,scrub:.075,skidMin:2.3,skidTurn:.48',
-       'pushKick:5.35,handling:{steerRate:24,centerRate:29,scrub:.095,skidMin:2.3,skidTurn:1.18');
-  edit('slideGrip:3.8,grip:19},push:{plant:.29,release:.64','slideGrip:6.7,grip:22},push:{plant:.22,release:.6');
+       'pushKick:5.79,handling:{steerRate:24,centerRate:29,scrub:.095,skidMin:2.3,skidTurn:1.18');
+  edit('slideGrip:3.8,grip:19},push:{plant:.29,release:.64','slideGrip:4.7,grip:18},push:{plant:.22,release:.6');
   edit('pushTime:.6,max:10,top:17','pushTime:.46,max:13.4,top:19');
-  edit('charge:.65,autoFrom:1.2,crouchAccel:2.2,brake:9','charge:.36,autoFrom:1.8,crouchAccel:6.2,brake:14.5');
-  edit('ollieMin:.8,ollieMax:2.1','ollieMin:.71,ollieMax:1.99');
+  edit('charge:.65,autoFrom:1.2,crouchAccel:2.2,brake:9','charge:.36,autoFrom:1.8,crouchAccel:6.5,brake:14.5');
+  edit('ollieMin:.8,ollieMax:2.1','ollieMin:.645,ollieMax:1.76');
   edit('turn:2.8,turnFast:1.5','turn:4.05,turnFast:2.28');
   edit('roll:.22,drag:.004,brake:7,slide:9','roll:.16,drag:.0027,brake:7,slide:11.8');
   edit('thps:{buffer:.15','thps:{buffer:.21');
@@ -414,17 +920,19 @@ export function improveSkate(source) {
         'skateFlight(){return this.touchTime}',420);
   block('stepGrind(t,e){const s=this.grind','stepSkate(t,e){const s=$t','',1600);
   edit('if(this.slide=this.skidStart=!1,this.stepGrind(!!t.btn?.y,e))return;',
-       'if(this.slide=this.skidStart=!1,SkateRide.grind(this,t,e))return;this.grind.yaw=(this.grind.yaw||0)*Math.exp(-20*e);');
+       'if(this.slide=this.skidStart=!1,this.vert&&SkateRide.rideVert(this,t,e)||SkateRide.grind(this,t,e))return;SkateRide.releaseRail(this,e);');
   block('const l=s.handling;if(this.grounded){const g=!!t.btn?.lt', 'const c=this.physics.controller;',
-    'if(this.grounded)n=SkateRide.roll(this,t,e,r);else SkateRide.rotate(this,t,e);if(this.popV>0&&(this.grounded||this.lipGrace)||this.grounded&&SkateRide.crest(this,t,n))n=SkateRide.launch(this,n);SkateRide.prepareMove(this,n,e);',3400);
+    'if(this.grounded)n=SkateRide.roll(this,t,e,r);else SkateRide.rotate(this,t,e);if(SkateRide.enterVert(this,t,n,e))return;if(this.popV>0&&(this.grounded||this.lipGrace)||this.grounded&&SkateRide.crest(this,t,n))n=SkateRide.launch(this,n);SkateRide.prepareMove(this,n,e);',3400);
   edit('this.blocked=0;const g=o&&d.y>0?', 'this.blocked=0;n=SkateRide.deflect(this,d,f,u,n);const g=o&&d.y>0?');
+  edit('this.grounded&&(o||(this.impact=Math.max(0,-this.vel.y)),this.vel.y=0,!o)',
+       'this.grounded&&(o||(this.impact=-this.vel.y),this.vel.y=0,!o)');
   // Rapier can lift the capsule over a seam or kerb but omit its last
   // grounded flag for one tick. A positive step against a downward wish
   // is support, not a jump. Actual launches already cleared grounded.
   edit('const d=c.computedMovement();this.grounded=c.computedGrounded()&&this.vel.y<=0',
        'const d=SkateRide.movement(this,c);this.grounded=SkateRide.support(this,c,d)');
   edit('this.vel.y>0?c.disableSnapToGround():c.enableSnapToGround(qt.stepHeight)',
-       'this.vel.y>0?c.disableSnapToGround():c.enableSnapToGround(this.grounded?qt.stepHeight:.065)');
+       'this.vel.y>0?c.disableSnapToGround():c.enableSnapToGround(SkateRide.snapDepth(this,e))');
   block('const g=this.facing-this.skateDir,m=Math.atan2','}this.state=this.grounded?"idle":this.vel.y>0?',
         'SkateRide.land(this,n)',720);
   edit('SkateRide.land(this,n)}this.state=', 'SkateRide.land(this,n)}SkateRide.forecast(this,e);this.state=');
