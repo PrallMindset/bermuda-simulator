@@ -15,17 +15,17 @@ const ctx=new Proxy({createLinearGradient:gradient,createRadialGradient:gradient
   measureText:()=>({width:50})},{get:(t,k)=>t[k]??(()=>{})});
 const element=()=>({style:{},relList:{supports:()=>true},addEventListener(){},appendChild(){},append(){},
   classList:{add(){},remove(){},toggle(){}},querySelector:element,getContext(){return ctx}});
-const doc=globalThis.document={createElement:element,querySelectorAll:()=>[],getElementById:element,
+const doc=globalThis.document={createElement:element,createElementNS:element,querySelectorAll:()=>[],getElementById:element,
   querySelector:element,body:element(),addEventListener(){}};
 const storage={getItem:()=>null,setItem(){}};
 const win={innerWidth:1280,innerHeight:720,addEventListener(){},location:{search:'',href:'https://example.test/'}};
 const load=Function('Yi','window','self','document','location','localStorage','sessionStorage','createImageBitmap',
-  'Freako','Walachi',src+`;return {T:K7,Loader:$7,decoder:jT,Gallery:mG,centre:-Sr*$f,merge:Ve,
+  'Freako','Walachi',src+`;return {T:K7,Loader:$7,decoder:jT,building:o2.bld_653,project:mi,merge:Ve,
   Game:wu,Wallet:xY,Avatar:vn,model:o3,world:$G,
   prime(j,m){Ow.set("josh",Promise.resolve(j));C5=Promise.resolve({scene:m.scene,clips:m.animations});
     Uw.set("swani",Promise.resolve(null))},
   setThorsten(data){Ow.set("thorsten",Promise.resolve(data))}}`);
-const {T,Loader,decoder,Gallery,centre,merge,Game,Wallet,Avatar,model,world,prime,setThorsten}=
+const {T,Loader,decoder,building,project,merge,Game,Wallet,Avatar,model,world,prime,setThorsten}=
   load(rapier,win,globalThis,doc,win.location,storage,storage,async()=>({width:1,height:1,close(){}}),
     {beer(){return null}},Walachi);
 const glb=async path=>{
@@ -34,9 +34,9 @@ const glb=async path=>{
     data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'');
 };
 world(JSON.parse(asset('world/world.meta.json')));
-const gallery=Gallery();
-assert.equal(gallery.id,'kunzt66');
-assert(Math.abs(centre-1.722)<.00001);
+assert.equal(building.address,'Türkenstraße 47');
+assert(src.includes('t===o2.bld_653&&_===0'));
+assert(src.includes('Walachi.install(K7,this,o2.bld_653,mi,'));
 prime(...await Promise.all(['characters/josh.glb','props/anim/josh_mixamo.glb'].map(glb)));
 for(const preset of ['','ps2/']){
   const avatar=new Avatar(),scene=new T.Scene(),boxes=[],sounds=[];
@@ -50,21 +50,46 @@ for(const preset of ['','ps2/']){
     snowDistance:()=>Infinity,drinkLock:0,ride:{car:-1},cars:{driving:-1},smokes:{},wallet:new Wallet(8),
     sound:{play(id){sounds.push(id)}},duel:{fighter:{busy:false},noteAction(x){assert.equal(x,'bite')}},
     ui:{setPrompt(key,values){prompt=values},toast(v){toast=v}}};
-  const store=game.walachi=Walachi.install(T,game,gallery,centre,()=>model('thorsten'),merge);
+  const store=game.walachi=Walachi.install(T,game,building,project,()=>model('thorsten'),merge,
+    ()=>glb('walachi-hirsch.glb'));
   const {root}=store;
   assert.equal(boxes.length,1);
-  assert(Math.hypot(root.position.x-414.6864,root.position.z+224.1342)<.001);
+  assert(Math.hypot(root.position.x-411.2618,root.position.z+215.6422)<.001);
+  assert(Math.hypot(boxes[0][0]-411.2618,boxes[0][2]+215.6422)<.6);
   const move=(u,v)=>{
     player.pos.copy(root.localToWorld(new T.Vector3(u,.90,v)));
     player.prev.copy(player.pos);
   };
-  move(0,16.065);assert(!store.near()); // Kunzt
+  player.pos.set(414.6864,1.05,-224.1342);assert(!store.near()); // former stand
+  move(3.75,.65);assert(!store.near()); // house entrance
   move(0,-.5);assert(!store.near()); // behind counter
   move(-.65,.83);assert(store.near());
   game.cars.driving=0;assert(!store.near());game.cars.driving=-1;
   game.inside=0;store.update(1/60);assert(!store.near()&&!root.visible);game.inside=-1;
   player.skating=true;assert(!store.near());player.skating=false;
   store.update(1/60);await store.load();
+  const stag=await store.stag;
+  assert(stag&&stag.parent===root);
+  assert.equal(root.getObjectsByProperty('name','Walachi · Hirschkopf').length,1);
+  const trophy=new T.Box3().setFromObject(stag);
+  const height=trophy.max.y-trophy.min.y;
+  assert(height>.82&&height<1.13);
+  const shelf=root.getObjectByName('Böntertbräu München');
+  assert(shelf&&shelf.children.length>=3);
+  assert(shelf.children.every(m=>m.isInstancedMesh&&m.count===36));
+  const labels=shelf.children.filter(m=>m.material.map);
+  assert(labels.length>=2&&labels.every(m=>m.material.map===labels[0].material.map));
+  // Both neck and body labels must be on the customer-facing side too.
+  const matrix=new T.Matrix4(),point=new T.Vector3();
+  for(let i=0;i<36;i++){
+    const front=labels.filter(m=>{
+      m.getMatrixAt(i,matrix);
+      const pos=m.geometry.attributes.position;
+      point.fromBufferAttribute(pos,Math.floor(pos.count/2));
+      return point.applyMatrix4(matrix).z>matrix.elements[14]+.015;
+    });
+    assert.equal(front.length,2);
+  }
   assert(store.seller&&root.visible);
   const tick=()=>{
     game.drinkLock=Math.max(0,game.drinkLock-1/60);

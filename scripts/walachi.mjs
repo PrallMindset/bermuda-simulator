@@ -7,9 +7,10 @@ export function installWalachi(source){
       throw Error('Walachi anchor changed: '+anchor);
     source=source.replace(anchor,()=>replacement);
   }
-  edit('(t===jo||t===Uu)&&_>v','(t===jo||t===Uu||t===o2.bld_653)&&_>v');
+  // Only the left storefront at Türkenstraße 47 was the Tagesbar.
+  edit('(t===jo||t===Uu)&&_>v','t===o2.bld_653&&_===0||(t===jo||t===Uu)&&_>v');
   const street='this.scene.add(this.atms.group);';
-  edit(street,street+'this.walachi=Walachi.install(K7,this,mG(),-Sr*$f,()=>o3("thorsten"),Ve);');
+  edit(street,street+'this.walachi=Walachi.install(K7,this,o2.bld_653,mi,()=>o3("thorsten"),Ve,()=>J0.loadAsync(Cr("assets/walachi-hirsch.glb")));');
   const frame='this.clock+=t,this.alpha=e,';
   edit(frame,frame+'this.walachi?.update(t),');
   const use='if(this.skateNear)return this.takeSkateboard();const t=this.spot;';

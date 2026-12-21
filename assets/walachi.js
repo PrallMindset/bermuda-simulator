@@ -2,6 +2,7 @@ import {makeWalachiSign,lettering} from './walachi-sign.js';
 import {createVendor} from './walachi-thorsten.js';
 import {makeGrillMeat,makeWalachiFood} from './walachi-food.js';
 import {duration,startMeal} from './walachi-meal.js';
+import {crateBeer} from './boentert.js?v=2';
 
 const dishes=[
   ['Portion',9.90],['In der Semmel',10.90],['Mit Krautsalat',12.90]
@@ -11,16 +12,18 @@ const depth=1.135;
 const tau=Math.PI*2;
 const half=Math.PI/2;
 
-// Project the centre of the gallery display, not its off-centre door,
-// onto the far wall. Local +Z points toward the gallery.
-export function location(gallery,centre){
-  const c=Math.cos(gallery.facing),s=Math.sin(gallery.facing);
-  return {x:gallery.door[0]+c*centre+s*(17.20-depth),
-    z:gallery.door[1]-s*centre+c*(17.20-depth),yaw:gallery.facing+Math.PI};
+// The former Tagesbar occupied the left two of five facade bays.
+// Clear the record shop awning by shifting 29 cm towards the house door.
+export function location(building,project){
+  const {x,z,nx,nz,width}=building;
+  const along=-.3*width+.29,yaw=Math.atan2(nx,nz);
+  const [wallX,wallZ]=project(x+nz*along,z-nx*along);
+  const reach=depth-.075;
+  return {x:wallX+Math.sin(yaw)*reach,z:wallZ+Math.cos(yaw)*reach,yaw};
 }
 
-export function install(T,game,gallery,centre,fetchModel,merge){
-  const {x,z,yaw}=location(gallery,centre),s=Math.sin(yaw),c=Math.cos(yaw);
+export function install(T,game,building,project,fetchModel,merge,fetchStag){
+  const {x,z,yaw}=location(building,project),s=Math.sin(yaw),c=Math.cos(yaw);
   const y=game.groundAt(x+s*.62,z+c*.62);
   const root=new T.Group();
   root.position.set(x,y,z);root.rotation.y=yaw;root.name='Walachi Hirschhoden · Türkenstraße 47';
@@ -30,9 +33,31 @@ export function install(T,game,gallery,centre,fetchModel,merge){
   game.physics.addBox(x+s*(back+front)/2,y+1.35,z+c*(back+front)/2,2.685,1.35,(front-back)/2,yaw);
 
   let selection=1,seller,loading,updateStall,retry=0,clock=0,wait=0;
+  let stag,stagRetry=0;
   const food=i=>makeWalachiFood(T,i);
-  function load(){
+  function prepare(){
     if(!updateStall)updateStall=buildStall(T,root,merge);
+    if(!stag&&clock>=stagRetry){
+      stag=fetchStag().then(({scene})=>{
+        scene.name='Walachi · Hirschkopf';
+        scene.scale.setScalar(.94);
+        scene.position.set(-2.03,2.411,.283);
+        scene.rotation.y=.03;
+        scene.traverse(m=>{
+          if(!m.isMesh)return;
+          m.castShadow=true;
+          m.material.emissiveMap=m.material.map;
+          m.material.emissive.setScalar(.58);
+        });
+        root.add(scene);
+        return scene;
+      }).catch(e=>{
+        console.warn('Walachi · Hirschkopf',e);stag=null;stagRetry=clock+10;
+      });
+    }
+  }
+  function load(){
+    prepare();
     if(!loading&&clock>=retry){
       loading=fetchModel().then(data=>{
         seller=createVendor(T,{scene:data.scene,animations:data.clips||data.animations},food);
@@ -50,7 +75,7 @@ export function install(T,game,gallery,centre,fetchModel,merge){
     const p=game.player.pos,dx=p.x-x,dz=p.z-z,d=dx*dx+dz*dz;
     root.visible=game.inside<0&&d<105*105;
     if(!root.visible)return;
-    if(!updateStall)updateStall=buildStall(T,root,merge);
+    prepare();
     if(d<48*48&&!seller&&!loading)load();
     if(d<42*42){
       updateStall(clock,d);
@@ -95,7 +120,7 @@ export function install(T,game,gallery,centre,fetchModel,merge){
     game.ui.toast('Thorsten · '+dish+' für '+euro(price)+' · An Guadn!');
     return true;
   }
-  return {root,update,load,near,prompt,next,buy,get seller(){return seller}};
+  return {root,update,load,near,prompt,next,buy,get seller(){return seller},get stag(){return stag}};
 }
 
 function paint(w,h,draw){
@@ -209,7 +234,7 @@ function buildStall(T,root,merge){
     const mesh=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,alphaTest:.32,toneMapped:false}));
     mesh.name=name;mesh.position.set(x,y,z);root.add(mesh);return mesh;
   };
-  // Behind the counter. The rear panel closes the small seam between houses.
+  // Behind the counter.
   box(0,1.49,-1.13,5.42,3,.18,dark);
   for(let i=0;i<27;i++)board((i-13)*.198,1.4,-1.00,2.80,.194,.075,i%2?'#d3a580':'#a9866d',half);
   board(0,1.04,-.938,5.25,.148,.135,'#e1ba91');
@@ -255,20 +280,24 @@ function buildStall(T,root,merge){
     for(const j of [-1,1])ball(menuX+side*.551,1.742+j*.703,-.337,.026,.026,.015,brass);
   }
 
-  // Bottles and spice jars on dark shelving behind the chef.
+  // The same photo-labelled Böntertbräu as the handheld bottle, batched
+  // across all six shelves, with a sealed crown on every bottle.
+  const rows=new T.Group(),bottles=[];
+  rows.name='Böntertbräu München';
   for(const [x,w] of [[-1.785,1.26],[.166,.93]]){
+    const count=Math.floor(w/.165);
     for(let i=0;i<3;i++){
       const y=1.114+i*.395;
       board(x,y,-.854,w,.055,.235,'#b67c55');
-      for(let j=0;j<Math.floor(w/.165);j++){
-        const a=x-w*.46+.067+j*.155,h=.14+rand()*.12;
-        cylinder(a,y+h/2+.033,-.822,.05,h,['#30442f','#61290c','#366345','#573624'][j%4],'matte');
-        cylinder(a,y+h+.053,-.822,.025,.075,'#351e09','matte');
-        cylinder(a,y+h+.099,-.822,.029,.026,j%3?brass:'#c0251a');
-        cylinder(a,y+.11,-.822,.051,.07,j%2?'#f0ab54':'#f2dfb6','matte');
+      for(let j=0;j<count;j++){
+        const a=x+(j-(count-1)/2)*.164;
+        bottles.push([a,y+.028,-.822,1.235,(rand()-.5)*.24]);
+        cylinder(a,y+.348,-.822,.019,.012,brass);
       }
     }
   }
+  crateBeer(T,new URL('./boentert.webp',import.meta.url).href,rows,bottles,true);
+  root.add(rows);
   // Counter front with diagonal braces and forged upholstery pins.
   box(0,.448,-.131,5.23,.9,.366,ebony);
   for(let i=0;i<26;i++){
@@ -320,23 +349,10 @@ function buildStall(T,root,merge){
   for(let j of [1.035,1.264,1.299])cylinder(mug,j,-.068,.114,.028,cream,'matte');
   put(new T.TorusGeometry(.079,.016,8,20),'matte',mug-.136,1.15,-.068,.9,1.25,1,cream);
   cylinder(mug,1.309,-.068,.096,.008,'#663316','matte');
-  // The carved stag, shield and forked antlers at the left of the board.
-  const hx=-2.055;
-  ball(hx,2.389,.107,.53,.638,.111,'#61341a');
-  ball(hx,2.401,.185,.347,.46,.25,'#82461c');
-  ball(hx,2.301,.287,.184,.284,.215,'#b37b40');
-  ball(hx,2.233,.378,.155,.095,.086,'#25160e');
-  function branch(x1,y1,x2,y2,r){
-    cylinder((x1+x2)/2,(y1+y2)/2,.235,r,Math.hypot(x1-x2,y1-y2)+r,'#e3b777','matte',Math.atan2(x1-x2,y2-y1));
-  }
-  for(const f of [-1,1]){
-    ball(hx+.092*f,2.43,.298,.05,.05,.05,'#21160f');
-    ball(hx+.196*f,2.544,.231,.23,.087,.09,'#93603a','matte',f*.59);
-    branch(hx+f*.102,2.56,hx+f*.264,2.80,.022);
-    branch(hx+f*.264,2.8,hx+f*.211,3.015,.017);
-    branch(hx+f*.251,2.779,hx+f*.363,2.944,.015);
-    branch(hx+f*.17,2.67,hx+f*.145,2.846,.015);
-  }
+  // Oak mounting plate on the left diagonal brace.
+  board(-2.05,2.26,.072,.63,.174,.165,'#bd8453',half);
+  put(tin,'metal',-2.05,2.14,.180,.233,.158,.268,brass,0,half);
+  put(tin,'oak',-2.05,2.14,.261,.219,.075,.252,'#60371c',0,half);
   const flag=new T.PlaneGeometry(1,1,4,4);
   const position=flag.attributes.position;
   for(let i=0;i<position.count;i++){
@@ -358,7 +374,8 @@ function buildStall(T,root,merge){
     }
     for(let i=0;i<4;i++){
       const x=1.676+i*.345;
-      put(flag,'pennant',x*f,pitchLine(x)-.088,.593,.331,.462,.68,'#ffffff',-.061*f,0,-.106*f);
+      const length=f<0&&i<3?(i===2?.18:.26):.462;
+      put(flag,'pennant',x*f,pitchLine(x)-.088,.593,.331,length,.68,'#ffffff',-.061*f,0,-.106*f);
     }
     for(let i=0;i<3;i++){
       const x=.29+i*.42;
