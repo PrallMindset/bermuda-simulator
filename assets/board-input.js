@@ -1,18 +1,50 @@
+import {makeSkateFlick} from './skate-flick.js';
+
 // Inputs may arrive before the first fixed step, or on a render frame
 // without a step. Keep one press per action until a step consumes it.
 function makeBoardInput(game) {
   const input=game.input;
   const buttons=['a','','x','y','lb','rb','lt','rt'];
   const keys={Space:1,KeyJ:4,KeyK:8,KeyY:8,KeyZ:8,KeyU:16,KeyO:32,KeyG:64,KeyH:128};
+  const gesture=makeSkateFlick(), pref='bermuda-skate-controls-1';
+  let sim=true, foot=0;
+  try { sim=localStorage.getItem(pref)!=='arcade'; } catch {}
+  function clearSim(state) {
+    state.sim=state.nollie=state.simPop=false;
+    state.simPressure=state.simManual=state.pushFoot=0;
+  }
+  function simActive() {
+    return sim && active() && owner===game.player;
+  }
+  function setSim(enabled) {
+    if (sim===!!enabled) return;
+    sim=!!enabled;
+    reset();
+    if (game.player?.skating) {
+      game.skateCharge=0;
+      game.skateBtn={};
+      game.flipBuf=null;
+      game.player.queuedPop=0;
+      game.player.queuedNollie=false;
+      game.player.nextFoot=game.player.heldFoot=0;
+      if (game.player.grounded) game.player.nollie=false;
+      if (game.skateManual) game.endManual();
+      game.manualIn?.reset();
+    }
+    try { localStorage.setItem(pref,sim?'sim':'arcade'); } catch {}
+  }
   let owner=null, pending=0, last=0, flipDir;
   let pull=-Infinity, flickAt=-Infinity, flick=0;
-  function reset() {
+  function reset(state) {
+    if (state) clearSim(state);
+    gesture.reset();
+    foot=0;
     pending=last=flick=0;
     pull=flickAt=-Infinity;
   }
   function active() {
     const snow=game.snow;
-    const next=game.mode!=='playing'||input.override ? null :
+    const next=game.mode!=='playing'||input.override||game.tourMenu?.active ? null :
       snow?.active ? (!snow.replay.active&&!snow.guide&&!snow.run.done ? snow.run : null) :
       game.player?.skating ? game.player : null;
     if (owner!==next) {
@@ -61,7 +93,8 @@ function makeBoardInput(game) {
   function capture(bits,pad) {
     // Select the flip from the direction at X-down. Steering can already
     // be pointing down the next line by the time the action is consumed.
-    if ((bits&4) && !(pending&4) && owner===game.player) {
+    if (sim && owner===game.player && (bits&5)) foot=bits&1 ? 1 : -1;
+    if (!sim && (bits&4) && !(pending&4) && owner===game.player) {
       let x=pad?.axes[0]||0, y=-pad?.axes[1]||0;
       let gain=radial(pad,x,y);
       if (Math.hypot(x,y)<.15) {
@@ -99,7 +132,9 @@ function makeBoardInput(game) {
     }
   }
   const board={
-    physicsPad,reset,
+    physicsPad,reset,simActive,setSim,
+    isSim:()=>sim,
+    simHint:()=>simActive()?gesture.label():'',
     blur() {
       if (active()) {
         board.cancel(0);
@@ -111,7 +146,7 @@ function makeBoardInput(game) {
     cancel(index) {
       if (!active()) return;
       pending&=~(1<<index);
-      if (index!==0) return;
+      if (index!==0 || simActive()) return;
       // Losing focus while charging is not a request to jump.
       if (owner===game.player) game.skateCharge=0;
       else if (owner.control) {
@@ -120,12 +155,14 @@ function makeBoardInput(game) {
       }
     },
     cancelStick() {
+      gesture.reset();
+      if (simActive()) game.skateCharge=0;
       pull=-Infinity;
       flick=0;
       if (active()&&owner===game.snow?.run&&owner.control) owner.control.flick=0;
     },
     canSwipe() {
-      return active() && owner===game.player && !input.swallowA &&
+      return !sim && active() && owner===game.player && !input.swallowA &&
         !(pending&4) && !yo.buttons[2].pressed &&
         !input.keys.has('KeyJ') && !input.keys.has('Space');
     },
@@ -137,6 +174,10 @@ function makeBoardInput(game) {
     },
     key(code) {
       if (!active()) return;
+      if (sim && owner===game.player && code.startsWith('Arrow') && !game.busy) {
+        gesture.read(input,null,code);
+        return true;
+      }
       if (keys[code]) capture(keys[code],input.pad());
       if (code==='ArrowDown'||code==='ArrowUp') observe(code==='ArrowDown'?1:-1);
     },
@@ -144,12 +185,14 @@ function makeBoardInput(game) {
       if (buttons[index]&&yo.active&&active()&&(index!==0||!input.swallowA)) capture(1<<index,yo);
     },
     touchStick() {
+      if (yo.active && simActive()) gesture.read(input,yo);
       if (yo.active&&game.snow?.active)
         observe(yo.axes[3]*radial(yo,yo.axes[2],yo.axes[3]));
     },
     poll(pad) {
       if (!active()) return;
       // Virtual presses are delivered directly by the touch handler.
+      if (sim && owner===game.player) gesture.read(input,pad);
       const bits=pad===yo ? 0 : mask(pad);
       const edges=bits&~last;
       capture(input.swallowA?edges&~1:edges,pad);
@@ -177,9 +220,12 @@ function makeBoardInput(game) {
       return result;
     },
     sample(state,pad) {
+      clearSim(state);
       state.trickDir=undefined;
       if (!active()) return;
-      last=pad===held ? 0 : mask(pad);
+      const current=pad===held ? 0 : mask(pad);
+      if (sim && owner===game.player && (current&~last&5)) foot=(current&~last&1)?1:-1;
+      last=current;
       if (pad) {
         const x=pad.axes[0]||0,y=-pad.axes[1]||0;
         const gain=radial(pad,x,y);
@@ -189,9 +235,15 @@ function makeBoardInput(game) {
           if (pad===held) steadyThumb(state);
         }
       }
-      if (owner===game.player && (pending&4)) state.trickDir=flipDir;
+      if (!sim && owner===game.player && (pending&4)) state.trickDir=flipDir;
       for(let i=0;i<buttons.length;i++) if (pending & (1<<i)) state.btn[buttons[i]]=true;
       if (input.swallowA&&!input.keys.has('Space')) state.btn.a=false;
+      if (sim && owner===game.player) {
+        const {a,x}=state.btn;
+        state.pushFoot=a && x ? foot||1 : a ? 1 : x ? -1 : 0;
+        gesture.read(input,pad);
+        gesture.apply(state);
+      }
       state.jump=state.btn.a;
       pending=0;
     }
@@ -260,14 +312,14 @@ export function improveBoardInput(source) {
   if (start<0 || end<=start || end-start>480) throw Error('Touch button version mismatch');
   const changes = [
     [source.slice(start,end),touchControls.bindButton.toString()],
-    ['class Jl{constructor(t){', makeBoardInput.toString()+';class Jl{constructor(t){'],
+    ['class Jl{constructor(t){', makeSkateFlick.toString()+';'+makeBoardInput.toString()+';class Jl{constructor(t){'],
     ['this.input.onKey=r=>this.onKey(r)', 'this.input.board=makeBoardInput(this),this.input.onKey=r=>this.onKey(r)'],
     ['e.repeat||this.onKey(e.code),this.keys.add(e.code)',
-     'e.repeat||(this.board?.key(e.code),this.onKey(e.code)),this.keys.add(e.code)'],
+     'e.repeat||(this.board?.key(e.code)||this.onKey(e.code)),this.keys.add(e.code)'],
     ['window.addEventListener("blur",()=>this.keys.clear())',
      'window.addEventListener("blur",()=>{this.keys.clear();this.board?.blur()})'],
     ['sample(t){if(this.override){t.moveX=this.override.moveX',
-     'sample(t){if(this.override){this.board?.reset(),t.trickDir=void 0,t.moveX=this.override.moveX'],
+     'sample(t){if(this.override){this.board?.reset(t),t.trickDir=void 0,t.moveX=this.override.moveX'],
     ['set(t,e){e?(this.apply(t,!0),this.unseen[t]=!0',
      'set(t,e){e?(this.board?.touch(t),this.apply(t,!0),this.unseen[t]=!0'],
     ['yo.axes[e+1]=d,s.style.transform=', 'yo.axes[e+1]=d,e===2&&yo.board?.touchStick(),s.style.transform='],
@@ -283,6 +335,7 @@ export function improveBoardInput(source) {
      'd.rt=c(7)||e.has("KeyH"),this.board?.sample(t,l)}consumeLook'],
     ['const s=this.pad(),i=!!s?.buttons[2]?.pressed',
      'const s=this.pad();this.board?.poll(s);const i=!!s?.buttons[2]?.pressed'],
+    ['s&&this.stickCam&&(e.yaw-=Jl.dz(', 's&&this.stickCam&&!this.board?.simActive()&&(e.yaw-=Jl.dz('],
     ['t.y=e?Jl.dz(e.axes[3]??0):0}realPads=', 't.y=e?Jl.dz(e.axes[3]??0):0,this.board?.right(t,e)}realPads='],
     ['m.step(this.inState,p||this.snowStick.x,b||A*.45||this.snowStick.y)',
      'm.step(this.inState,p||this.snowStick.x,this.input.board.flickY(b||A*.45||this.snowStick.y))'],
@@ -295,7 +348,7 @@ export function improveBoardInput(source) {
     // Reserve flip inputs before the nearby shop and basket hotkeys.
     ['if(this.player.skating&&(t==="PadX"||t==="PadA"||t==="KeyJ"||t==="KeyK"))return;',''],
     ['if(this.player.skating&&(t==="PadRB"||t==="PadLB"||t==="KeyT"||t==="KeyR"))return',
-     'if(this.player.skating&&(t==="PadRB"||t==="PadLB"||t==="KeyT"||t==="KeyR"||t==="PadX"||t==="PadA"||t==="KeyJ"||t==="KeyK"||t==="PadY"&&this.player.grind.edge))return'],
+     'if(this.player.skating&&(t==="PadRB"||t==="PadLB"||t==="KeyT"||t==="KeyR"||t==="PadX"||t==="PadA"||t==="KeyJ"||t==="KeyK"||t==="PadY"&&(this.player.grind.edge||this.input.board?.simActive())))return'],
     // The old snow tap synthesis happened after the tick that already saw A.
     // Retain it only for scripted input, which bypasses the controller sampler.
     ['else if(t==="Space"||t==="PadA")this.snow.jumpTap=!0',

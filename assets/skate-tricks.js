@@ -56,9 +56,12 @@ class SkateTrickMotion {
     board.rotation.set(-Lk(pose),yaw+pose.slide*$t.handling.slideYaw+pose.settle,Dk(pose),'YXZ');
     board.position.set(x,y+$t.deckY+Fk(pose),z);
     if(pose.trickKind){
-      board.position.add(SW.set(pose.trickAcross,pose.trickLift,pose.trickForward).applyQuaternion(board.quaternion));
+      // Pop from the other end without changing the requested flick
+      // direction or the half-turn left on the graphic by a shove.
+      const end=pose.nollie ? -1 : 1;
+      board.position.add(SW.set(pose.trickAcross,pose.trickLift,end*pose.trickForward).applyQuaternion(board.quaternion));
       board.rotateY(pose.spinRad);
-      board.rotateX(pose.wrapRad);
+      board.rotateX(end*pose.wrapRad);
       board.rotateZ(pose.rollRad);
       board.rotateY(trick.baseSpin);
     }else{

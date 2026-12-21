@@ -667,10 +667,110 @@
       }
       #board-build {position:absolute;top:-21px;right:36px;font-size:17px;color:#ffdf4a}
       @media(max-aspect-ratio:9/10){#board-build {display:none}}
+
+      /* Skateboard controls and the in-game input readout */
+      #pause:not([hidden]) ~ #skatehud {visibility:hidden}
+      #pause {z-index:5;pointer-events:none}
+      body.touch-portrait #pause .panel {max-height:calc(var(--game-h) - 12px)}
+      body.touch-land #pause .panel {width:clamp(300px, calc(100vw - 325px), 430px);padding:14px}
+      #pause .panel {pointer-events:auto;overflow-x:hidden;scrollbar-color:#68c7f5 #071641;scrollbar-width:thin}
+      #pause #walkman-box {grid-template-columns:minmax(0,1fr)}
+      #pause .vol-row {grid-template-columns:5em minmax(0,1fr) 3.2em}
+      #pause .vol-row input {min-width:0}
+      #skate-mode {
+        min-width:0; border:1px solid #649de4; border-radius:14px 5px;
+        background:linear-gradient(112deg,#123686,#071641 68%); padding:7px;
+        color:#e4f6ff; font:500 13px/1.35 Arial,sans-serif; text-align:left;
+        scroll-margin-block:6px; overflow-anchor:none;
+      }
+      .sk-switch {display:grid;grid-template-columns:auto 1fr 1fr;align-items:center;gap:4px}
+      .sk-switch strong {color:#b0faff;font:italic 900 14px/1 Arial,sans-serif;margin:0 6px 0 3px}
+      .sk-switch strong::before,#skate-chip b::before {
+        content:"";display:inline-block;width:11px;height:.8em;margin-right:5px;
+        transform:skew(-22deg);background:repeating-linear-gradient(90deg,currentColor 0 3px,transparent 3px 4px)
+      }
+      #pause #skate-mode button {
+        min-width:0; min-height:38px; padding:6px 0; border:1px solid #4774b1;
+        border-radius:9px 3px; box-shadow:none; background:#061741; color:#b3d2ff;
+        font:italic 900 14px/1 Arial,sans-serif; letter-spacing:0; text-shadow:none;
+      }
+      #pause #skate-mode button:hover,#pause #skate-mode button:focus-visible {color:#fff;border-color:#fff}
+      #pause #skate-mode button[aria-pressed=true] {
+        background:linear-gradient(#fffde3,#ffdf40 55%,#ffaa00); color:#071a4f;
+        border-color:#fff6ab; box-shadow:0 1px 5px #fc03;
+      }
+      #skate-mode:not(.sel):not(.riding) .sk-guide {display:none}
+      .sk-guide {margin:7px 3px 1px}
+      .sk-guide b {color:#ffeb74}
+      .sk-guide p {margin:4px 0 0}
+      .sk-tricks {display:grid;grid-template-columns:repeat(4,1fr);margin:6px 0;background:#010e34b3;border-radius:6px}
+      .sk-tricks span {padding:4px 0;text-align:center;color:#fff;font-weight:bold}
+      .sk-tricks span+span {border-left:1px solid #4571ae}
+      .sk-tricks kbd {display:block;color:#68f6ff;padding:2px 0}
+      #skate-mode i {
+        display:inline-block;width:14px;height:17px;margin:0 2px;background:currentColor;font-size:0;
+        clip-path:polygon(0 40%,50% 0,100% 40%,85% 55%,60% 35%,60% 100%,40% 100%,40% 35%,15% 55%);
+        vertical-align:middle;
+      }
+      #skate-mode .down {transform:rotate(180deg)}
+      #skate-mode .right {transform:rotate(45deg)}
+      #skate-mode .left {transform:rotate(-45deg)}
+      #skate-mode .sw {transform:rotate(-135deg)}
+      #skate-mode .se {transform:rotate(135deg)}
+      #skate-mode .w {transform:rotate(-90deg)}
+      #skate-mode .e {transform:rotate(90deg)}
+      #skate-mode p i {width:10px;height:13px;color:#68f6ff}
+      .sk-expand {display:flex;align-items:center;justify-content:space-between}
+      #pause #skate-mode #skate-more {
+        min-height:32px;padding:4px 8px;color:#adfaff;font-size:12px;
+        background:#0b3073;border-color:#64ccff;scroll-margin-block:8px;
+      }
+      #skate-more::after {content:"  +"}
+      #skate-more[aria-expanded=true]::after {content:"  −"}
+      #skate-extra {background:#010e34b3;padding:6px;border-radius:6px;margin:6px 0}
+      #skate-extra div {display:grid;grid-template-columns:1fr 1fr;gap:6px 3px}
+      #skate-extra span {font-weight:bold;font-size:12px}
+      #skate-extra span i {width:10px;height:13px;color:#68f6ff}
+      #skate-extra span i+i {margin-right:5px}
+      #skate-chip {
+        position:absolute;left:2.4%;top:4%;max-width:62%;pointer-events:none;
+        font:italic 900 clamp(14px,1.3vw,20px)/1 Arial,sans-serif;color:white;
+      }
+      #skate-chip div {
+        width:max-content;transform:skew(-9deg);display:flex;align-items:center;
+        padding:0 .9em 0 0;border-radius:.45em .12em;background:#071641ec;
+        box-shadow:0 2px 6px #0006;outline:1px solid #a9eaff;overflow:hidden;text-transform:uppercase;
+      }
+      #skate-chip b {padding:.42em .68em;background:linear-gradient(#fffab8,#ffce22 64%,#ffad00);color:#071641}
+      #skate-chip span {margin-left:.7em}
+      #skate-live:empty {display:none}
+      #skate-live:not(:empty) {color:#7bffff;border-left:1px solid #69bce2;padding-left:.7em}
+      #skate-tip {
+        display:block;white-space:pre-line;margin-top:.4em;width:fit-content;color:#eeffff;
+        font:700 .95em/1.4 Arial,sans-serif;background:#061641df;border-left:3px solid #64f6ff;
+        border-radius:0 4px 4px 0;padding:.3em .6em;
+      }
+      body.touch-portrait #skate-chip {font-size:20px}
+      body.touch-land #skate-chip {top:62px;left:50%;transform:translateX(-50%);font-size:12px;width:max-content;max-width:49%}
+      body.touch-land #skate-chip div,body.touch-land #skate-chip #skate-tip {margin-left:auto;margin-right:auto}
+      body.skate-flick #touchpad .tp-rs {border-color:#62faff;box-shadow:0 0 0 2px #122359,inset 0 0 18px #25fafe73}
+      body.skate-flick #touchpad .tp-rs i::before {
+        content:"↓↑";position:absolute;inset:0;display:grid;place-items:center;
+        color:#b3ffff;font:900 28px/1 Arial,sans-serif;pointer-events:none;
+      }
+      @media(max-width:390px){
+        .sk-switch strong {font-size:12px;margin:0 2px}
+        .sk-switch strong::before {display:none}
+        #pause #skate-mode button,#skate-mode {font-size:12px}
+        #pause #skate-mode button {min-height:40px}
+        #skate-extra span {font-size:11px}
+        #skate-extra div {gap:6px 1px}
+        #pause #skate-mode #skate-more {padding:4px}
+      }
     </style>
     <link rel="icon" href="data:," />
     <script src="/bermuda-simulator/assets/stop-displays.js?v=1x2-1"></script>
-    <script type="module" crossorigin src="/bermuda-simulator/assets/bartu-start.js?v=1ff11ba05333"></script>
+    <script type="module" crossorigin src="/bermuda-simulator/assets/bartu-start.js?v=cb07a30f67b9"></script>
     <link rel="modulepreload" crossorigin href="/bermuda-simulator/assets/rapier-DF-pmKUu.js">
   </head>
   <body>
@@ -731,6 +831,10 @@
       <div id="sn-trick"></div><div id="sn-help"></div>
     </div>
     <div id="hud" hidden>
+      <div id="skate-chip" hidden>
+        <div><b>Skate</b><span id="skate-status"></span><span id="skate-live"></span></div>
+        <span id="skate-tip" hidden></span>
+      </div>
       <div id="poolhud" hidden aria-label="Billard">
         <div class="ph-side ph-l"><img class="ph-face" alt=""><div><b class="ph-name"></b><div class="ph-balls"></div></div></div>
         <div class="ph-mid"><b class="ph-score">0 - 0</b><small>8-BALL</small></div>
@@ -831,7 +935,7 @@
         <div id="title-town">MÜNCHEN &nbsp; / &nbsp; MAXVORSTADT</div>
         <img id="title-logo" width="1160" height="312" src="./assets/tour/marca.svg?v=6" alt="Bermuda Simulator">
         <div id="title-sub">FIGUR WÄHLEN <i></i><span id="title-count"></span></div>
-        <div id="tour-info">SNOW TOUR <small>6 STRECKEN &nbsp; • &nbsp; E / Y AN DER HOFTÜR</small><span id="board-build" hidden>SKATE + SNOW 07</span></div>
+        <div id="tour-info">SNOW TOUR <small>6 STRECKEN &nbsp; • &nbsp; E / Y AN DER HOFTÜR</small><span id="board-build" hidden>SKATE + SNOW 08</span></div>
         <div id="characters" role="radiogroup" aria-label="Figur wählen"></div>
         <button id="char-prev" class="char-arrow" aria-label="Vorige Figur">‹</button>
         <button id="char-next" class="char-arrow" aria-label="Nächste Figur">›</button>
@@ -859,7 +963,9 @@
             <b>F / linke Maustaste</b><span>Item einsetzen: zuschlagen, treten, trinken, rauchen (Controller: B)</span>
             <b>Flipphone · F / B</b><span>Taxi rufen · hinten mit E / Y einsteigen</span>
             <b>Snowboard</b><span>E / Y an der Hoftür · Sechs Rennen · M / LB am Start oder Ziel wechselt die Strecke</span>
-            <b>Skateboard</b><span>F / B aufsteigen · Leer / A halten und loslassen · J / X Flip · H / RT Grab · K / Y Grind</span>
+            <b>Skateboard</b><span>F / B aufsteigen · Simulation oder Arcade im Pausenmenü wählen</span>
+            <b>Simulation</b><span>Leertaste oder J / A oder X anschieben · Ollie mit ↓ dann ↑ auf Pfeiltasten oder rechtem Stick</span>
+            <b>Arcade</b><span>W / linker Stick vor · Leertaste / A halten und loslassen für einen Ollie · J / X Flip</span>
             <b>M</b><span>Übersichtskarte (Controller: View-Taste)</span>
             <b>E</b><span>Tür, Theke, Klo, Automat, Taxi: benutzen (Controller: Y)</span>
             <b>Q</b><span>An der Theke: Swani; am Klo: pissen; im PC-Minispiel: abbrechen (Controller: B)</span>
@@ -875,6 +981,55 @@
         <p id="pause-lobby" hidden></p>
         <div class="stack">
           <button id="btn-resume" class="primary">Fortsetzen</button>
+          <div id="skate-mode" role="group" aria-label="Skateboard-Steuerung">
+            <div class="sk-switch">
+              <strong>SKATE</strong>
+              <button id="skate-sim" type="button" aria-pressed="true" aria-controls="skate-sim-guide">Simulation</button>
+              <button id="skate-arc" type="button" aria-pressed="false" aria-controls="skate-arc-guide">Arcade</button>
+            </div>
+            <div class="sk-guide">
+              <div id="skate-sim-guide">
+                <p><b>Rechter Stick</b> bis zum Anschlag, dann schnell umlegen. Oder <b>Pfeiltasten</b> nacheinander drücken.</p>
+                <div class="sk-tricks">
+                  <span><kbd><i class="down">↓</i><i>↑</i></kbd>Ollie</span>
+                  <span><kbd><i>↑</i><i class="down">↓</i></kbd>Nollie</span>
+                  <span><kbd><i class="down">↓</i><i class="right">↗</i></kbd>Kickflip</span>
+                  <span><kbd><i class="down">↓</i><i class="left">↖</i></kbd>Heelflip</span>
+                </div>
+                <div class="sk-expand">
+                  <p><i class="right">↗</i> = ↑ + → &nbsp;·&nbsp; <i class="left">↖</i> = ↑ + ←</p>
+                  <button type="button" id="skate-more" aria-expanded="false" aria-controls="skate-extra">X · 8 Tricks</button>
+                </div>
+                <div id="skate-extra" hidden>
+                  <div>
+                    <span><i class="sw">↙</i><i>↑</i>Pop Shove-It</span>
+                    <span><i class="se">↘</i><i>↑</i>360 Shove-It</span>
+                    <span><i class="sw">↙</i><i class="right">↗</i>Varial Kickflip</span>
+                    <span><i class="se">↘</i><i class="left">↖</i>Varial Heelflip</span>
+                    <span><i class="sw">↙</i><i class="left">↖</i>Inward Heelflip</span>
+                    <span><i class="se">↘</i><i class="right">↗</i>Hardflip</span>
+                    <span><i class="w">←</i><i>↑</i>360 Flip</span>
+                    <span><i class="e">→</i><i>↑</i>Impossible</span>
+                  </div>
+                  <p><b>Diagonal starten</b> &nbsp; Erst ← oder → halten, dann ↓ dazu. Beide loslassen und sofort die Zielrichtung drücken.</p>
+                </div>
+                <p><b>Manual / Nose Manual</b> &nbsp; Stick halb ↓ / ↑ oder Umschalt + ↓ / ↑ halten. Mit W / S oder LS ausgleichen.</p>
+                <p><b>Anschieben</b> &nbsp; rechts Leertaste / A · links J / X<br>
+                <b>Spins</b> &nbsp; U, O / LB, RB</p>
+                <p><b>Grabs</b> &nbsp; G / LT Melon · H / RT Indy<br>
+                LS / WASD &nbsp; ↑ Nose · ↓ Tail · → Mute · ← tauschen</p>
+              </div>
+              <div id="skate-arc-guide" hidden>
+                <p><b>Anschieben</b> &nbsp; W / linker Stick vor<br>
+                <b>Ausrollen</b> &nbsp; G / LT</p>
+                <p><b>Ollie</b> &nbsp; Leertaste / A halten und loslassen<br>
+                <b>Flip</b> &nbsp; J / X + Richtung<br>
+                <b>Grab</b> &nbsp; H / RT + Richtung</p>
+              </div>
+              <p><b>Lenken</b> &nbsp; WASD / linker Stick · zurück bremsen<br>
+              <b>Grind</b> &nbsp; K / Y &nbsp;·&nbsp; <b>Auf- und absteigen</b> &nbsp; F / B</p>
+            </div>
+          </div>
           <button id="btn-restart">Neustart</button>
           <button id="btn-title">Zum Titel</button>
           <button id="btn-retro">Grafik: Retro</button>
@@ -891,7 +1046,7 @@
           <label class="vol-row" id="vol-row-voice"><span>Sprache</span><input type="range" id="vol-voice" min="0" max="10" step="1" /><b id="vol-voice-v">100 %</b></label>
           <label class="vol-row" id="vol-row-music"><span>Musik</span><input type="range" id="vol-music" min="0" max="10" step="1" /><b id="vol-music-v">100 %</b></label>
           <label class="vol-row" id="vol-row-sfx"><span>SFX</span><input type="range" id="vol-sfx" min="0" max="10" step="1" /><b id="vol-sfx-v">100 %</b></label>
-          <p class="vol-hint">Controller: Start öffnet / schließt · ▲ ▼ wählen · ◀ ▶ lauter / leiser · A bestätigen</p>
+          <p class="vol-hint">Start öffnet / schließt · ▲ ▼ wählen · ◀ ▶ ändern · A bestätigen</p>
         </div>
         <div class="keys">
           <b>W A S D</b><span>Bewegen</span>
@@ -901,8 +1056,7 @@
           <b>F, Maus links / B</b><span>Item einsetzen</span>
           <b>Flipphone · F / B</b><span>Taxi rufen · hinten mit E / Y einsteigen</span>
           <b>Snowboard</b><span>E / Y an der Hoftür · WASD / linker Stick lenken · Pfeile / rechter Stick drehen</span>
-          <b>Skateboard</b><span>F / B aufsteigen · G / LT ausrollen · K / Y grinden, mit Richtung rutschen</span>
-          <b>Tricks auf dem Skateboard</b><span>Leer / A halten und loslassen · J / X Flip · H / RT Grab</span>
+          <b>Skateboard</b><span>F / B aufsteigen · Oben bei SKATE findest du die Tricks für beide Steuerungen.</span>
           <b>Pfeil hoch / Steuerkreuz hoch</b><span>Sprechen (Thorsten, Josh)</span>
           <b>F3</b><span>Debug-Anzeige (dann F4 Teleport, F5 Freiflug)</span>
         </div>

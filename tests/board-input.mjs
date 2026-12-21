@@ -23,7 +23,7 @@ const src=part('const BermudaMotion','import{z as Yi}')+part('const qt={','const
 const instantiate=Function('window','document','navigator','Yi','performance',src+
   ';return {input:new Jl(document),yo,make:makeBoardInput,Touch:_m,Run:h2,Race:eh,Snow,Session,World:Xj,Rider:uY,Tricks:lA,Score:_j,Balance:Sj,Manual:Ej,dt:Ae.fixedDt}');
 
-function setup(){
+export function setup(sim=false){
   let now=0;
   const callbacks={}, canvas={addEventListener(){}}, win={addEventListener(name,fn){callbacks[name]=fn}};
   const gamepad={connected:true,buttons:Array.from({length:17},()=>({pressed:false})),axes:[0,0,0,0]};
@@ -36,6 +36,7 @@ function setup(){
     asking:-1,atmOpen:-1,casinoOpen:-1,basket:[],overlay:{visible:false}
   });
   input.board=make(game);
+  if (sim!==null) input.board.setSim(sim);
   function tick(){input.sample(game.inState);return structuredClone(game.inState)}
   function draw(dt=1/120){now+=1000*dt;input.consumeLook(dt,{})}
   function key(code,pressed){callbacks[pressed?'keydown':'keyup']({code,preventDefault(){},repeat:false})}
@@ -80,6 +81,7 @@ function setup(){
   }
   return {game,tick,draw,yo,key,press,gamepad,callbacks,snow,touch,physics};
 }
+if(import.meta.main){
 {
   const {game,tick,draw,yo,key,press,gamepad,callbacks}=setup();
   let count=0;
@@ -297,3 +299,5 @@ for(const fps of [15,30,60,90,120,144])for(const late of [false,true]){
   if(fps===60&&!late)assert.equal(run.release,.1,label);
 }
 console.log('180 skateboard flips and 72 snowboard edge, grab and landing tests OK');
+
+}
