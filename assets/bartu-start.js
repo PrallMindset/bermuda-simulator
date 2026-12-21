@@ -68,6 +68,12 @@ async function withBartu() {
     if (code.split(before).length !== 2) throw new Error('Spielversion hat sich geändert');
     code = code.replace(before, () => after);
   }
+  try {
+    const {improveMotion} = await import('./motion.js?v=1');
+    code = improveMotion(code);
+  } catch (error) {
+    console.warn('Standardanimationen aktiv', error);
+  }
   await import('./bartu.js?eis2');
   const header = 'import {minaLabel} from '+asset('./mina-labels.js')+';\nimport * as MinaRobert from '+asset('./mina-robert.js?v=2')+';\nimport * as Bartu53 from '+asset('./bartu.js?eis2')+';\n';
   return URL.createObjectURL(new Blob([header, code],{type:'text/javascript'}));
