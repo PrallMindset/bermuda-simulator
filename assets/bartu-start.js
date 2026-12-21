@@ -74,6 +74,12 @@ async function withBartu() {
   } catch (error) {
     console.warn('Standardanimationen aktiv', error);
   }
+  try {
+    const {improveSnow} = await import('./snow-physics.js?v=1');
+    code = improveSnow(code);
+  } catch (error) {
+    console.warn('Standardphysik aktiv', error);
+  }
   await import('./bartu.js?eis2');
   const header = 'import {minaLabel} from '+asset('./mina-labels.js')+';\nimport * as MinaRobert from '+asset('./mina-robert.js?v=2')+';\nimport * as Bartu53 from '+asset('./bartu.js?eis2')+';\n';
   return URL.createObjectURL(new Blob([header, code],{type:'text/javascript'}));
