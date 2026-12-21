@@ -117,12 +117,25 @@ const rider=Object.assign(Object.create(Rider.prototype),{
   rotate:new Quat(),oldRotate:new Quat(),euler:new Euler(),last:-1,
   pitch:0,roll:0,heading:0,pivot:0
 });
+const tails=[1.60,1.8,1.94].map(h=>({...fixture(h),head:new Vec(),step:new Vec()}));
 let release=0,contact=false;
 for (let k=0;k<380;k++) {
   const arc=(start,length,amp)=>k>start&&k<start+length?amp*Math.sin(2*Math.PI*(k-start)/length):0;
   const x=arc(30,102,-.9)+arc(329,94,.96);
   run.step({moveX:x,moveY:k<=180?Math.sqrt(1-x*x):0,jump:k>=134&&k<168,btn:{rt:k>192&&k<275}},0,0);
   rider.step(run,dt);
+  // The head should unwind smoothly after the hand leaves the tail.
+  // Compare successive displacements relative to the flight path.
+  if(k===274) assert(rider.motion.reach>.99,'tail not caught');
+  if(k>=272 && k<=292) for(const sample of tails) {
+    sample.display.blend(rider.motion,rider.motion,1);
+    sample.draw();
+    sample.rig.bones.head.getWorldPosition(point).applyQuaternion(rider.rotate).applyQuaternion(rider.tilt);
+    position.subVectors(point,sample.head);
+    if(k>=275) assert(position.distanceTo(sample.step)<.012,'tail release jerk at '+k);
+    sample.head.copy(point);
+    sample.step.copy(position);
+  }
   point.set(0,0,1).applyQuaternion(rider.motion.deck).applyQuaternion(rider.rotate).applyQuaternion(rider.tilt);
   if (run.air && k>275 && !rider.motion.reach) {
     assert(Math.abs(Math.asin(point.y))<.55,'nose diving during rollout');

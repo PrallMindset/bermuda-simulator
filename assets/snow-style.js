@@ -167,6 +167,39 @@ function createSnowStance() {
       p.stance*p.skid*(.18+.16*p.bite);
   }
 
+  // Both the hip blend and shoulder reach use the fully caught pose.
+  // Measuring reach from the moving hip makes the arm appear too short
+  // on release and snaps the torso back toward the departing board.
+  const hipTarget=new S;
+  function gripHip(hold,tip,heel,height,poke) {
+    return hipTarget.set(
+      hold.shift*(tip?1.12:heel?-.38:.72+.25*poke),
+      height*(tip?.55:heel?.465:.515)+.032*poke,
+      tip?-.155:heel?-.194:-.177
+    );
+  }
+
+  function gripAngle(shoulder,span,arm,grip) {
+    // Cosine rule for the hip/shoulder/wrist triangle. As a short rider
+    // releases the grab, ease through full extension instead of switching
+    // between a straight arm and a bent one in a single frame.
+    const gap=(arm*arm-(span-shoulder)**2)/Math.max(1e-8,2*shoulder*span);
+    const slack=.5*(gap+Math.hypot(gap,.15*(1-grip)));
+    return Math.acos(Xh(1-slack,-1,1));
+  }
+
+  function reach(hand,goal,shoulder,arm,grip) {
+    hand.lerp(goal,grip);
+    if (!grip || grip>=1 || arm<1e-6) return;
+    // Keep a little bend while reaching. The elbow should not lock out
+    // halfway to the board. At the catch the measured glove target wins.
+    const arc=4*grip*(1-grip);
+    const limit=1-.036*arc, soft=.13*arc;
+    const span=hand.distanceTo(shoulder)/arm;
+    const excess=span-(limit-soft);
+    if (excess>0) hand.lerp(shoulder,1-(limit-soft*Math.exp(-excess/soft))/span);
+  }
+
   // The pelvis initiates the turn. The shoulders wind against the legs
   // and the head spots the landing before the board comes back in line.
   function body(p,grip) {
@@ -315,7 +348,7 @@ function createSnowStance() {
     } else hand.quaternion.slerp(goal,amount);
     forearm.updateWorldMatrix(!1,!0);
   }
-  return {step,incline,board,body,arms,freeHand,drive,spotStance,neutral,spot,clear,balance,surface,wrist};
+  return {step,incline,board,gripHip,gripAngle,reach,body,arms,freeHand,drive,spotStance,neutral,spot,clear,balance,surface,wrist};
 }
 
 export function improveSnowStyle(source) {
@@ -347,11 +380,16 @@ export function improveSnowStyle(source) {
   // Measure along the unposed leg, independent of the current board roll.
   // World Y collapses as the board goes vertical on a Method or Nose.
   edit('const b=Xh(e.hips.getWorldPosition(kf).y-$t.deckY', 'SnowStance.neutral(e);const b=Xh(e.hips.getWorldPosition(kf).distanceTo(t.getWorldPosition(Ti))');
-  edit('A=this.edge*(1-this.flight),y=', 'A=(this.edge+(this.inside-this.edge)*this.onSnow)*(1-this.flight),y=');
+  edit('A=this.edge*(1-this.flight),y=', 'A=(this.edge+(this.inside-this.edge)*this.onSnow)*(1-this.flight),'+
+       'caught=SnowStance.gripHip(l,f,d,b,this.poke),y=');
   edit('b*(.9-.36*u)+g','b*(.9-.36*u+this.sink)+g');
-  edit('b*(f?.53:.46),r)', 'b*(f?.55:d?.465:.515)+.032*this.poke,r)');
-  edit('.036*Math.sin(this.time*3)*Math.abs(A),l.shift', '.036*Math.sin(this.time*3)*Math.abs(A)+this.fore,l.shift*(f?1.12:d?-.38:.72+.25*this.poke)');
-  edit('-.05*Math.abs(this.skid),d?-.13:-.09,r)', '-.05*Math.abs(this.skid)+this.lateral,f?-.155:d?-.194:-.177,r)');
+  edit('b*(f?.53:.46),r)', 'caught.y,r)');
+  edit('.036*Math.sin(this.time*3)*Math.abs(A),l.shift', '.036*Math.sin(this.time*3)*Math.abs(A)+this.fore,caught.x');
+  edit('-.05*Math.abs(this.skid),d?-.13:-.09,r)', '-.05*Math.abs(this.skid)+this.lateral,caught.z,r)');
+  edit('D=zH.set(f?f*I:l.z,R-$t.deckY,l.edge*I).applyQuaternion(sn)',
+       'wrist=zH.set(f?f*I:l.z,R-$t.deckY,l.edge*I),span=r?wrist.distanceTo(caught):0,D=wrist.applyQuaternion(sn)');
+  edit('it=J.length(),gt=G.angleTo(J),$=Math.acos(Xh((et*et+it*it-L*L)/(2*et*it),-1,1))',
+       'gt=G.angleTo(J),$=SnowStance.gripAngle(et,span,L,r)');
   edit('+.17*this.skid;Ja(e.hips,Oh,M)', '+.17*this.skid+this.pelvis;Ja(e.hips,Oh,M)');
   edit('+.26*this.press*this.edge,E=.25', '+.26*this.press*this.edge+this.counter,E=.25');
   edit('+.28*this.fall,v=_e.lerp', '+.28*this.fall+this.fold,v=_e.lerp');
@@ -360,6 +398,7 @@ export function improveSnowStyle(source) {
        '+.08*L*this.impact+.19*L*this.runIn+.13*this.cut+.17*L*Math.max(0,this.inside),Vb[1]=.12+.09*u+.14*this.racing');
   edit('this.press*.3,mt),G||Ti.lerp', 'this.press*.3,mt),SnowStance.arms(this,Ti,L),G||Ti.lerp');
   edit('G||Ti.lerp(Mf.set(L*.91,f?.23:d?.4:.51,-.31+.35*this.tweak),r)','G||SnowStance.freeHand(this,Ti,r)');
+  edit('G&&Ti.lerp(D,r)', 'G&&SnowStance.reach(Ti,D,J,et,r)');
   edit('k1[0]=L*.88,k1[1]=-.64+r*.67,k1[2]=-.69','SnowStance.clear(Ti,this,L,r,k1)');
   edit('Ja(e.head,M1,-v*.48+.08+', 'Ja(e.head,M1,-v*.48+.08+this.gaze+');
   edit('Ja(e.head,Hb,-_*.46+.09*p)', 'Ja(e.head,Hb,-_*.46+.09*p-this.nod)');

@@ -15,9 +15,9 @@ const src=part('const BermudaMotion','import{z as Yi}')+part('const qt={','const
   part('const lr=$t.grind','function gA(')+part('const Df=qt.height/2','const pY=Math.round')+
   'class Session{'+part('skateCharge=0;skateBtn={};','get skateState()')+
   part('skateReset(){this.skateCharge=', 'skateBail(){this.combo.fail()')+
-  part('onKey(t){if(this.opts.test','itemCounts(){const t=this.counts;')+
-  part('advance(t){this.stepWalkman()','render(t,e){for(const K of this.gifts)')+
-  part('fixedStep(){if(this.mode!=="playing")','this.reloadT=Math.max(0,this.reloadT-Ae.fixedDt)')+'}}'+
+  part('onKey(t){if(this.tourMenu?.active','itemCounts(){const t=this.counts;')+
+  part('advance(t){this.stepWalkman()','render(t,e){if(this.tourMenu?.active)')+
+  part('fixedStep(){if(this.tourMenu?.active||this.mode!=="playing")','this.reloadT=Math.max(0,this.reloadT-Ae.fixedDt)')+'}}'+
   'class Snow{'+part('practiceKey(t){const e=this.run','restart(t=this.run.alpine')+
   part('stepPose(){const t=this.run','draw(t,e,s,i=1,n=0)')+'}';
 const instantiate=Function('window','document','navigator','Yi','performance',src+
