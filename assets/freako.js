@@ -12,7 +12,7 @@ export function address(house,spread){
     size:[16,29],theme:'cafe',extra:'',width:width*6/13,eaves,
     colors:{wood:'#a86231',floor:'#daa457',accent:'#ff6024',wall:'#073529'}};
 }
-export function attach(T,meta,index,ground,street,rooms,addBox,spots,roomY,artURL,frontURL,hallURL,rollURL,strikeURL,lightURL,standURL,beerURL,loadActor){
+export function attach(T,meta,index,ground,street,rooms,addBox,spots,roomY,artURL,frontURL,hallURL,rollURL,strikeURL,lightURL,standURL,beerURL,loadActor,mobile=false){
   const green=0x06392e,orange=0xe44c19,gold=0xf6b64e,ivory=0xffedc4,black=0x151617;
   const mats=new Map(),unit=new T.BoxGeometry(),round=new T.SphereGeometry(1,16,12);
   // Per-vertex shading keeps the same material response with street or club lighting.
@@ -143,8 +143,8 @@ export function attach(T,meta,index,ground,street,rooms,addBox,spots,roomY,artUR
   function rib(x,y,z,w,h,d){
     const m=new T.Matrix4().makeScale(w,h,d);m.setPosition(x,y,z);seats.setMatrixAt(count++,m)
   }
-  const tile=document.createElement('canvas');tile.width=tile.height=1024;
-  const tc=tile.getContext('2d');
+  const tile=document.createElement('canvas');tile.width=tile.height=mobile?512:1024;
+  const tc=tile.getContext('2d');if(mobile)tc.scale(.5,.5);
   for(let i=0;i<16;i++)for(let j=0;j<16;j++){
     tc.fillStyle=(i+j)%2?'#493324':'#b3875f';tc.fillRect(i*64,j*64,64,64);
     tc.strokeStyle='#25150844';tc.strokeRect(i*64,j*64,64,64)
@@ -261,8 +261,9 @@ export function attach(T,meta,index,ground,street,rooms,addBox,spots,roomY,artUR
   box(root,0x72db88,0,1.98,-19.51,15.9,.044,.08);
   // One high resolution lanePanel panel per lane, with real raised edges.
   function lanePanel(lane){
-    const c=document.createElement('canvas');c.width=768;c.height=1344;
+    const c=document.createElement('canvas');c.width=mobile?384:768;c.height=mobile?672:1344;
     const g=c.getContext('2d');
+    if(mobile)g.scale(.5,.5);
     function gradient(y,end,stops){
       const gr=g.createLinearGradient(0,y,0,end);
       stops.forEach(([p,color])=>gr.addColorStop(p,color));return gr
@@ -292,7 +293,7 @@ export function attach(T,meta,index,ground,street,rooms,addBox,spots,roomY,artUR
     poly([[75,914],[693,914],[384,1290]],gradient(910,1300,[[0,'#ff8b23'],[.56,'#ec4d09'],[1,'#ae2805']]),'#ffcb69',7);
     g.shadowBlur=0;g.shadowOffsetY=6;g.shadowColor='#a93a0f';
     g.font='italic 900 124px Georgia';g.textAlign='center';g.fillStyle='#fff0c1';g.fillText('0'+lane,384,1085);
-    const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;
+    const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=mobile?2:8;
     mesh(root,new T.PlaneGeometry(2.002,3.5),new T.MeshBasicMaterial({map:tex,toneMapped:false}),2*(lane-4),2.56,-19.44);
   }
   for(let i=1;i<=7;i++)lanePanel(i);

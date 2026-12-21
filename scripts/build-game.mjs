@@ -1,3 +1,4 @@
+import {mobilePerformance} from './mobile-performance.mjs';
 import {installFox} from './fox-kick.mjs';
 import {installWalachi} from './walachi.mjs';
 import {improveBowling} from '../assets/bowling.js';
@@ -118,6 +119,7 @@ source=improveAtmSign(source);
 source=improveBowling(source);
 source=installWalachi(source);
 source=installFox(source);
+source=mobilePerformance(source);
 const foxVersion=createHash("sha256").update(read("assets/fox-kick.js")).digest("hex").slice(0,12);
 const walachiVersion=createHash('sha256').update(
   ['walachi','walachi-food','walachi-sign','walachi-thorsten','walachi-meal']
