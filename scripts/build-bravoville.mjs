@@ -2,6 +2,7 @@
 // Use --check to verify the published Bravoville import and both cache keys.
 import {readFileSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
+import {installHeights} from './cast-heights.mjs';
 import {installBravo,installGrandeGuests} from './bravoville.mjs';
 const read=p=>readFileSync(p,'utf8');
 const hash=s=>createHash('sha256').update(s).digest('hex').slice(0,12);
@@ -18,12 +19,14 @@ function versioned(file,deps){
 }
 const spray='assets/reno-spray.js';
 const reno=versioned(spray,{'reno-tag':null,'reno-hand':null});
-const bravo=versioned(district,{'grande-eject':null,'person-talk':null,'bravo-centro':null,'centro-suit':null,'reno-spray':reno});
+const cab='assets/cab-passenger.js';
+const passenger=versioned(cab,{'cab-door':null});
+const bravo=versioned(district,{'cab-passenger':passenger,'grande-eject':null,'person-talk':null,'bravo-centro':null,'centro-suit':null,'reno-spray':reno});
 const header='import * as Bravo from "./bravoville.js?v='+hash(bravo)+'";';
 const fox='fox-kick.js?v='+hash(read('assets/fox-kick.js'));
 const base=read(dest).replace(/fox-kick\.js\?v=[a-f0-9]+/,fox);
 if(!base.includes(fox))throw Error('Missing Fox ejection scene');
-const code=base.includes('import * as Bravo from ')?installGrandeGuests(base).replace(/import \* as Bravo from "\.\/bravoville\.js\?v=[a-f0-9]+";/,header):installBravo(base).replace('import * as FoxKick',header+'\nimport * as FoxKick');
+const code=installHeights(base.includes('import * as Bravo from ')?installGrandeGuests(base).replace(/import \* as Bravo from "\.\/bravoville\.js\?v=[a-f0-9]+";/,header):installBravo(base).replace('import * as FoxKick',header+'\nimport * as FoxKick'));
 if(!code.includes(header)||!code.includes('Bravo.clubMusic(this)'))throw Error('Missing Bravoville integration');
 const version=hash(code);
 function cache(path,module){
@@ -31,7 +34,7 @@ function cache(path,module){
  if(!source.includes(module+'?v='))throw Error('Missing '+module);
  return source.replace(new RegExp(module+'[?]v=[a-f0-9]+'),module+'?v='+version);
 }
-const outputs=[[spray,reno],[district,bravo],[dest,code],[entry,cache(entry,'bermuda-game.js')],['index.html',cache('index.html','bartu-start.js')]];
+const outputs=[[cab,passenger],[spray,reno],[district,bravo],[dest,code],[entry,cache(entry,'bermuda-game.js')],['index.html',cache('index.html','bartu-start.js')]];
 for(const [file,value] of outputs){
  if(process.argv.includes('--check')){
    if(read(file)!==value)throw Error('Rebuild '+file);

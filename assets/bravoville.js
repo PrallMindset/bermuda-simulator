@@ -3,7 +3,8 @@ import * as Talk from './person-talk.js?v=309436ccfd2a';
 import {buildCentro,updateCentro} from './bravo-centro.js?v=61ca48434b27';
 import {dressCentro} from './centro-suit.js?v=a35a60ab0351';
 import * as Reno from './reno-spray.js?v=d5d783e4f14d';
-export {Eject,Talk,Reno};
+import * as Cab from './cab-passenger.js?v=aed9d7612c73';
+export {Eject,Talk,Reno,Cab};
 // A separate street block in the same physics world. North is -Z.
 const X=1600,Z=1600,pi=Math.PI;
 const centroX=X+16.25,centroZ=Z+9.35;
@@ -361,24 +362,10 @@ function start(g,T,end,label){
   const title=document.createElement('div');title.id='cab-title';title.textContent=end===stop?'':label;
   title.style.opacity='0';document.body.append(title);
   const from=g.dispatch.target,side=end===stop?-1:1;
-  const hero=g.avatar.root,prefix=hero.getObjectByName('mixamorigHips')?'mixamorig':'';
-  const bones=[];
-  for(const [joint,amount,stride] of [['Spine',.42,0],['LeftUpLeg',-.88,.47],['RightUpLeg',-.88,-.47],['LeftLeg',1.14,.36],['RightLeg',1.14,-.36],['LeftArm',-.38,-.28],['RightArm',-.38,.28]]){
-    const bone=hero.getObjectByName(prefix+joint);
-    if(bone)bones.push({bone,amount,stride,q:new T.Quaternion()});
-  }
-  // The vehicle is a single mesh. An articulated rear panel masks the sill as the passenger turns out.
-  if(!g.cabDoor){
-    const hinge=g.cabDoor=new T.Group();
-    function part(y,h,c){
-      const m=new T.Mesh(new T.BoxGeometry(.074,h,1.08),new T.MeshStandardMaterial({color:c}));
-      m.position.set(0,y,-.54);hinge.add(m);
-    }
-    part(.66,.68,0xefe4c4);part(1.17,.35,0x344354);part(1.37,.05,0xefe4c4);
-    g.taxi.group.add(hinge);
-  }
-  g.cabDoor.visible=false;g.cabDoor.position.set(side*.88,0,-.02);
-  g.cabTrip={time:0,from,end,side,title,bones,pos:new T.Vector3(),rot:new T.Quaternion(),out:new T.Vector3(),arrived:false};
+  const elapsed=-2.95-(end===stop?revealSeconds:0);
+  g.cabTrip={time:0,T,from,end,side,title,elapsed,out:new T.Vector3(),arrived:false,
+    stop:new T.Vector3(end.x,0,end.z)};
+  g.cabDoor=Cab.door(T,g.taxi,side,elapsed);
   g.ui.showTaxi(null);g.taxiSpot=-1;g.input.holdA();
   if(!g.opts.test&&!g.mobile)g.lockPointer();
 }
@@ -398,65 +385,69 @@ function arrive(g,k){
 // sound and passenger clock with all other rides once the taxi brakes.
 const revealSeconds=2.75;
 const doorTime=k=>k.time-(k.end===stop?revealSeconds:0);
-function welcomeCamera(g,k,dist){
+function welcomeCamera(g,k,dist,width){
   const {pos,look}=g.cam.fixed,cam=g.cam.camera;
-  const pan=ease((k.time-2.57)/2.75),focus=ease((k.time-3.28)/2.22);
+  const pan=ease((k.time-2.57)/3.13),focus=ease((k.time-3.28)/2.42);
   const dolly=ease((k.time-1.54)/1.8);
   const halfWidth=Math.tan((cam.fov||60)*pi/360)*(cam.aspect||1);
   const distance=Math.max(3.88,signW*.60/halfWidth)+.38*dolly;
-  // Start squarely on the lettering, then reveal the approaching cab on the right.
-  pos.set(X+signX+distance+(3.4-signX-distance)*pan,2.18+.16*dolly-.69*pan,Z-.48+.43*dolly-2.8*pan);
-  look.set(X+signX+(-1.4-signX)*focus,signY-.12-1.37*focus,Z+.48*focus+Math.min(dist,2)*pan*(1-focus));
+  // From the sign into a broadside view. Stay behind the B pillar so that
+  // the opening door never wipes across the passenger.
+  pos.set(X+signX+distance+(width-2-signX-distance)*pan,2.18+.16*dolly-.82*pan,Z-.48+.43*dolly+.98*pan);
+  look.set(X+signX+(-1.45-signX)*focus,signY-.12-1.36*focus,Z+.75*focus+Math.min(dist,2)*pan*(1-focus));
+}
+function rideCamera(g,k,t,p,dist,depart){
+  const fixed=g.cam.fixed;
+  const aspect=g.cam.camera.aspect||1;
+  const width=4.18+Math.max(0,1.15/aspect-1)*1.5;
+  if(!k.arrived){
+    // Tracking shot through the rear window, with the driver still in frame.
+    const u=ease(k.time/1.55);
+    point(fixed.pos,p,k.side*(1.97+.39*u),1.25+.11*u,dist+.22-.83*u);
+    point(fixed.look,p,k.side*.34,1.104,dist-.57+.07*u);
+  }else if(k.end===stop&&t<0){
+    welcomeCamera(g,k,-dist,width);
+  }else if(t<0){
+    const u=ease((t+1.4)/1.4);
+    point(fixed.pos,p,k.side*(2.54+(width-2.54)*u),1.27+.25*u,dist+.55-1.48*u);
+    point(fixed.look,p,k.side*.55,1.09-.08*u,dist-.75);
+  }else{
+    const track=ease(t/1.87),wide=ease((t-1.94)/1.87);
+    point(fixed.pos,p,k.side*(width-.48*track+.38*wide),1.52-.41*track+.39*wide,-.93-1.38*track+.78*wide);
+    point(fixed.look,p,k.side*(.55+.81*track+.25*wide),1.01-.18*ease(t/.86)+.21*ease((t-.86)/.94),-.75-.23*track+.43*wide+.42*depart*(1-depart));
+  }
 }
 export function tick(g,dt){
   const k=g.cabTrip;
   k.time+=dt;
-  const t=doorTime(k),inbound=k.end===stop;
+  const t=k.elapsed=doorTime(k)-2.95,inbound=k.end===stop;
   if(k.time>=1.55&&!k.arrived)arrive(g,k);
   const p=k.arrived?k.end:k.from,a=Math.atan2(p.dx,p.dz);
   const braking=inbound?1.4+revealSeconds:1.4;
   const travel=inbound?25:Math.min(11,p.path?.[0]?.travel??p.travel);
-  const approach=clamp((2.95-t)/braking),depart=clamp((t-4.45)/1.25);
-  const dist=k.arrived?-travel*approach**2+12*depart**2:3.1*k.time*k.time;
-  const speed=k.arrived?2*travel/braking*approach+19.2*depart:6.2*k.time;
+  const approach=clamp(-t/braking),run=Cab.end-Cab.depart,depart=clamp((t-Cab.depart)/run);
+  const dist=k.arrived?-travel*approach**2+10*depart**2:3.1*k.time*k.time;
+  const speed=k.arrived?2*travel/braking*approach+20/run*depart:6.2*k.time;
   g.taxi.place(p.x+p.dx*dist,p.z+p.dz*dist,a,speed);
-  const fixed=g.cam.fixed;
-  if(!k.arrived){
-    point(fixed.pos,p,0,1.32,dist-.98);point(fixed.look,p,0,1.17,dist+6);
-  }else if(inbound&&t<2.95){
-    welcomeCamera(g,k,-dist);
-  }else{
-    point(fixed.pos,p,k.side*(p===stop?5.4:3.35),1.65,2.85+1.4*depart);
-    point(fixed.look,p,k.side*(.6+depart),1,.38*dist*(1-depart)-.48);
-  }
+  rideCamera(g,k,t,p,dist,depart);
   k.title.style.opacity=String(ease((k.time-1.04)/.4)-ease((k.time-1.64)/.36));
-  if(t>=2.95&&t-dt<2.95)g.sound.play('carDoor');
-  if(t>=4.39&&t-dt<4.39)g.sound.play('carDoor');
-  g.cabDoor.visible=t>=2.95&&t<4.4;
-  g.cabDoor.rotation.y=-k.side*1.18*(ease((t-2.95)/.38)-ease((t-4.04)/.36));
-  if(t>=5.7)finish(g);
+  for(const [at,sample,gain] of [[.07,'carDoor',.52],[1.13,'land',.21],[1.58,'land',.15],[Cab.latch,'carDoor',.94]]){
+    if(t>=at&&t-dt<at)g.sound.play(sample,gain);
+  }
+  g.cabDoor=Cab.door(k.T,g.taxi,k.side,t);
+  if(t>=Cab.end)finish(g);
 }
 export function draw(g){
-  const k=g.cabTrip,t=doorTime(k),hero=g.avatar.root;
-  if(t<3.19)return g.renderer.render(g.scene,g.cam.camera);
-  const u=ease((t-3.19)/1.09),bend=1-ease((t-3.31)/.62),step=Math.sin(2*pi*u);
-  k.pos.copy(hero.position);k.rot.copy(hero.quaternion);
-  hero.visible=true;
-  point(hero.position,k.end,k.side*(.87+.78*u),.03-.36*bend+.05*Math.abs(step),-.68+.13*u);
-  hero.rotation.set(.19*bend,g.player.facing-k.side*.64*bend,0,'YXZ');
-  for(const b of k.bones){
-    b.q.copy(b.bone.quaternion);b.bone.rotateX(b.amount*bend+b.stride*step);
-  }
-  try{g.renderer.render(g.scene,g.cam.camera)}
-  finally{
-    for(const b of k.bones)b.bone.quaternion.copy(b.q);
-    hero.visible=false;hero.position.copy(k.pos);hero.quaternion.copy(k.rot);
-  }
+  const k=g.cabTrip,undo=[];
+  try{
+    Cab.pose(k.T,g.avatar,g.taxi,k.side,k.elapsed,k.stop,undo);
+    g.renderer.render(g.scene,g.cam.camera);
+  }finally{for(const restore of undo)restore()}
 }
 export function finish(g){
   const k=g.cabTrip;
   if(!k.arrived)arrive(g,k);
-  k.title.remove();g.cabDoor.visible=false;g.cabTrip=null;
+  k.title.remove();Cab.door(k.T,g.taxi,k.side,0,false);g.cabTrip=null;
   g.taxiOpen=false;g.taxiSpot=-1;g.dispatch.reset();g.taxi.hide();
   g.avatar.root.visible=true;g.cam.fixed=null;g.cam.snap();g.input.holdA();
   if(!g.opts.test&&!g.mobile&&!document.pointerLockElement&&g.mode==='playing')g.lockPointer();

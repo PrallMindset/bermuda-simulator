@@ -37,6 +37,18 @@ export function installBravo(src){
 // Also upgrade an already composed Pages build without reapplying the taxi hooks.
 export function installGrandeGuests(src){
   const edits=[
+    // Lift the driver's knees and angle both shins toward the pedals so his shoes clear the floor.
+    ['c(e("LeftUpLeg"),e("LeftLeg"),new S(.08,-.12,1))','c(e("LeftUpLeg"),e("LeftLeg"),new S(.08,.105,1))'],
+    ['c(e("LeftLeg"),e("LeftFoot"),new S(0,-1,.3))','c(e("LeftLeg"),e("LeftFoot"),new S(0,-1,1.26))'],
+    ['c(e("RightUpLeg"),e("RightLeg"),new S(-.08,-.12,1))','c(e("RightUpLeg"),e("RightLeg"),new S(-.08,.105,1))'],
+    ['c(e("RightLeg"),e("RightFoot"),new S(0,-1,.3))','c(e("RightLeg"),e("RightFoot"),new S(0,-1,1.26))'],
+    ['i.taxi=void 0','i.cab=Bravo.Cab.state(this),i.taxi=void 0'],
+    ['e.taxi=t.present?t.taxi:void 0,','e.taxi=t.present?t.taxi:void 0,e.cab=e.taxi?t.cab:void 0,'],
+    ['s.taxi=r?t.taxi:void 0,','s.taxi=r?t.taxi:void 0,s.cab=s.taxi?Bravo.Cab.decode(t.cab):null,'],
+    ['if(d.taxi?.[4])f.root.visible','if(d.cab||d.taxi?.[4])f.root.visible'],
+    ['e.hide(),this.scene.remove(e.group),this.idleTaxis.push(e)','Bravo.Cab.release(K7,e),e.hide(),this.scene.remove(e.group),this.idleTaxis.push(e)'],
+    ['this.hitFx.before(),this.cabTrip?', 'this.hitFx.before(),Bravo.Cab.peers(this,K7,t),this.cabTrip?'],
+    ['this.hitFx.after(),this.trails','Bravo.Cab.restore(this),this.hitFx.after(),this.trails'],
     ['Gs={order:["punch","kick","rose"','Gs={order:["punch","kick","spray","rose"'],
     ['names:{punch:"Punch",kick:"Kick",bazooka:', 'names:{punch:"Punch",kick:"Kick",spray:"Spraydose",bazooka:'],
     ['t.walkmanOn=this.walkmanOn,t}nextItem','t.walkmanOn=this.walkmanOn,t.spray=this.avatar.current==="rene"?1:0,t}nextItem'],

@@ -43,7 +43,7 @@ for(let round=0;round<2;round++){
  if(!round){Bravo.key(g,'PadUp');Bravo.key(g,'PadY')}else ids['cab-routes'].children[0].onclick();
  assert.ok(g.cabTrip);
  let seen=false,exited=false,arrivalTime=0;
- for(let i=0;i<(round?345:512)&&g.cabTrip;i++){
+ for(let i=0;i<(round?415:580)&&g.cabTrip;i++){
   g.stepBar();physics.step();arrivalTime+=1/60;
   if(g.cabTrip&&i%5===0)Bravo.draw(g);
   if(!round&&i===134){
@@ -64,7 +64,7 @@ for(let round=0;round<2;round++){
   }
   if(g.cabDoor.visible){assert.equal(taxi.speed,0);exited=true}
  }
- assert.ok(exited&&(round?arrivalTime<5.8:seen&&arrivalTime>8));
+ assert.ok(exited&&(round?arrivalTime<6.9:seen&&arrivalTime>9));
  assert.equal(Bravo.here(player.safe),!round);
  assert.equal(g.cabTrip,null);assert.equal(taxi.group.visible,false);assert.equal(dispatch.target,null);assert.equal(g.taxiOpen,false);assert.equal(taxi.collider.translation().y,-500);
  for(let j=0;j<90;j++){player.step(Gx(),0);physics.step()}
@@ -157,7 +157,7 @@ assert.ok(bounds.min.x>1609.35&&bounds.max.x<1610.55);
 assert.ok(bounds.min.z>1593.08&&bounds.max.z<1593.47);
 assert.ok(Math.abs(bounds.min.y-.12)<.001);
 assert.equal(bd().filter(k=>k==='marlon').length,1);
-assert.ok(nh('marlon'));assert.equal(xo('marlon'),'Marlon');assert.equal(zb('marlon'),1.85);
+assert.ok(nh('marlon'));assert.equal(xo('marlon'),'Marlon');assert.equal(zb('marlon'),2);assert.equal(zb('rene'),1.75);
 assert.ok(bm('marlon').endsWith('marlon.jpg'));
 Ow.set('josh',read('assets/characters/josh.glb'));
 Qw.set('marlon',read('assets/npcs/marlon.glb'));
@@ -166,7 +166,7 @@ g.avatar=new vn();await g.avatar.load('marlon',true);
 assert.equal(g.avatar.current,'marlon');
 const rig=g.avatar.rigs.get('marlon');
 console.log('Marlon',g.avatar.modelHeight(),[...rig.actions.keys()]);
-assert.ok(Math.abs(g.avatar.modelHeight()-1.85)<.05);
+assert.ok(Math.abs(g.avatar.modelHeight()-2)<.01);
 g.duel.shown=[];g.npcByKey=new Map();g.npcTargets=[];
 const step=()=>Bravo.marlon(g,1/60,n6,z0);
 step();
@@ -701,6 +701,7 @@ assert.ok(!g.inv.available(g.itemCounts()).includes('spray'));
 Bravo.Reno.use(g,T);assert.ok(!g.reno);
 await g.avatar.setCharacter('rene');
 assert.equal(g.avatar.current,'rene');
+assert.ok(Math.abs(g.avatar.modelHeight()-1.75)<.01);
 g.onKey('PadRB');g.onKey('PadRB');
 assert.equal(g.inv.selected,'spray');assert.equal(nd.label('spray',g.itemCounts()),'∞');
 function sprayAt(x,z,yaw,pitch=.2,y=.14){
@@ -765,3 +766,40 @@ assert.equal(g.reno.remote.size,0);assert.equal(g.reno.paint.length,3);
 assert.ok(g.reno.paint.at(-1).mesh.visible);assert.equal(packets.length,3);
 const decals=g.reno.root;Bravo.Reno.clear(g);assert.ok(!g.reno&&!decals.parent);
 console.log('PASS indoor rotated wall, character swap, co-op tag, validation, deduplication and cleanup');
+
+// Both original GLB panels must clear the opening and return to it after latching.
+const testCab=new i6(physics);
+testCab.setCarModel((await read('assets/props/taxicar.glb')).scene);
+testCab.place(0,0,0,0);
+for(const side of [-1,1]){
+ const ray=new T.Raycaster(new T.Vector3(side*3,.72,-.74),new T.Vector3(-side,0,0),0,2.25);
+ for(const t of [-1,1.3,2.7]){
+  Bravo.Cab.door(T,testCab,side,t);
+  testCab.group.updateMatrixWorld(true);
+  const meshes=[];
+  testCab.group.traverseVisible(o=>{if(o.isMesh)meshes.push(o)});
+  assert.equal(ray.intersectObjects(meshes,false).length>0,t!==1.3,'door '+side+' at '+t);
+ }
+ const state=Bravo.Cab.state({cabTrip:{side,elapsed:-1.375}});
+ assert.deepEqual(Bravo.Cab.decode(state),{side,t:-1.375});
+}
+for(const bad of [null,[],['1',0],[0,0],[1,1.1],[1,4000]])assert.equal(Bravo.Cab.decode(bad),undefined);
+const rider=new vn();await rider.load('josh',true);
+for(const id of bd()){
+ await rider.setCharacter(id);
+ rider.update(player,1,1/60);
+ const root=rider.root,orig=root.position.clone(),orientation=root.quaternion.clone();
+ if(id==='marlon'||id==='rene')assert.ok(Math.abs(rider.modelHeight()-zb(id))<.01,id);
+ root.visible=false;
+ for(const side of [-1,1])for(const t of [-.5,.58,1.35,2,2.35,3.55]){
+  const undo=[];
+  Bravo.Cab.pose(T,rider,testCab,side,t,new T.Vector3(),undo);
+  const hip=rider.rigs.get(id).hips.getWorldPosition(new T.Vector3());
+  assert.ok(root.visible&&hip.toArray().every(Number.isFinite),id);
+  if(t<0)assert.ok(Math.abs(hip.x*side-.415)<.01&&Math.abs(hip.z+.93)<.01,id);
+  if(t>=2)assert.ok(hip.x*side>1.5,id);
+  for(const fn of undo)fn();
+  assert.ok(!root.visible&&root.position.equals(orig)&&root.quaternion.equals(orientation),id);
+ }
+}
+console.log('PASS hinged doors, state, seating, exit and pose restoration for',bd().length,'characters on both sides');
