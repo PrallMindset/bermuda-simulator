@@ -52,7 +52,7 @@ function shopPeople(bar){
 
 // Use the very same selection for the Y prompt and the button press.
 export function near(g,grande,station,display,dancers){
-  if(station==='bar')return;
+  if(station)return;
   const p=g.player;
   if(g.mode!=='playing'||g.busy||g.duel.fighter.busy||g.duel.fighter.dead||
      g.avatar.gone||g.avatar.knock?.active||g.serving||p.skating||p.flying||
@@ -88,6 +88,8 @@ export function near(g,grande,station,display,dancers){
   }
   for(const n of g.npcTargets){
     if(!n.here||n.down||n.key.startsWith('cat:')||(!grande&&n.key.startsWith('bravo:')))continue;
+    // These three NPCs have their own Y interaction, including a handover.
+    if(n.key==='bravo:marlon'||n.key==='bravo:maxBravo'||n.key==='bravo:louisBravo')continue;
     consider(n.key,n.root,n.feet(g.tmpGuest),n);
   }
   for(const peer of g.duel.shown){

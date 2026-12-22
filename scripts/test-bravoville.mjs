@@ -264,6 +264,17 @@ for(const a of g.grandePair){
  assert.ok(clearance(a.avatar,1)>0);
 }
 // An old touch button must not be able to order remotely or from a new server.
+function talkAtBar(name,touch=false){
+ const before=balance;
+ assert.equal(g.grandePanel.children.length,1);
+ assert.ok(g.grandePanel.children[0].textContent.includes('Mit '+name+' reden'));
+ if(touch)g.grandePanel.children[0].onclick();else Bravo.interact(g);
+ assert.equal(g.grandePanel.children.length,6);
+ assert.ok(g.grandePanel.innerHTML.includes(name));
+ assert.equal(balance,before);assert.ok(!g.serving);
+}
+Bravo.order(g,0);assert.equal(balance,49);assert.ok(!g.serving);
+talkAtBar('Max',true);
 const stale=g.grandePanel.children[0];
 musicAt(7,-4.2);advance(1);assert.equal(Bravo.station(g),'');
 assert.ok(!g.grandePanel);
@@ -279,7 +290,7 @@ for(const [i,[id]] of staffCast.entries()){
  assert.equal(balance,49);assert.ok(!g.serving);
  a.knock.reset();advance(1);assert.equal(Bravo.station(g),'bar');
 }
-g.smokes={smoking:true};Bravo.order(g,1);g.smokes.smoking=false;
+talkAtBar('Louis');g.smokes={smoking:true};Bravo.order(g,1);g.smokes.smoking=false;
 g.avatar.armed=true;Bravo.order(g,1);g.avatar.armed=false;
 g.player.skating=true;Bravo.order(g,1);g.player.skating=false;
 g.mode='paused';Bravo.order(g,1);g.mode='playing';
@@ -288,7 +299,7 @@ assert.equal(balance,49);assert.ok(!g.serving);
 // Losing the staff member or leaving the counter before the glass arrives
 // cancels the payment once, without affecting alcohol or a subsequent order.
 for(const interrupted of ['left','down']){
- musicAt(...grandeSpots[0]);advance(1);Bravo.order(g,1);advance(12);
+ musicAt(...grandeSpots[0]);advance(1);talkAtBar('Max');Bravo.order(g,1);advance(12);
  assert.ok(g.serving);assert.equal(balance,37);
  const waiter=g.serving.server.actor;
  if(interrupted==='left')musicAt(7,-2);
@@ -301,7 +312,7 @@ const prices=[8,12,3,10,5,11];
 for(const [i,price] of prices.entries()){
  const index=i%2;
  musicAt(...grandeSpots[index]);advance(1);
- const before=balance,level=units;
+ const before=balance,level=units;g.selectionGrande=i;talkAtBar(staffCast[index][1]);
  assert.equal(g.grandePanel.children.length,6);
  if(i===1)g.grandePanel.children[i].onclick();else Bravo.order(g);
  const order=g.serving;
@@ -317,17 +328,37 @@ for(const [i,price] of prices.entries()){
  const received=g.avatar.barProps.get(i).getWorldPosition(new T.Vector3());
  assert.ok(last.distanceTo(received)<.05,'Glass jumps on receipt '+i+' '+last.distanceTo(received));
  advance(2);
- advance(82);assert.ok(!g.serving);Bravo.nextDrink(g);
+ advance(82);assert.ok(!g.serving);
 }
-assert.equal(balance,0);assert.equal(units,21);Bravo.order(g);assert.ok(!g.serving);
+assert.equal(balance,0);assert.equal(units,21);talkAtBar('Louis');Bravo.order(g);assert.ok(!g.serving);
 const mp=actor.src.pos;
-player.teleport(mp.x,.14,mp.z+1.1,false);advance(1);assert.equal(Bravo.station(g),'');
-balance=12;Bravo.order(g);advance(24);
-assert.ok(!g.serving&&!g.grandePanel);assert.equal(balance,12);assert.equal(units,21);
+g.cam.yaw=0;player.teleport(mp.x,.14,mp.z+1.10,false);advance(1);assert.equal(Bravo.station(g),'marlon');
+assert.match(g.grandePanel.children[0].textContent,/Mit Marlon reden/);
+Bravo.order(g,1);assert.ok(!g.serving);
+g.grandePanel.children[0].onclick();
+assert.ok(g.serving.free&&g.serving.i===0);assert.equal(balance,0);assert.equal(g.drinkLock,5.7);
+const first=g.serving;
+advance(18);Bravo.interact(g);assert.equal(g.serving,first);
+assert.ok(actor.avatar.barProps.get('stream').visible);
+const fill=actor.avatar.barProps.get(0).fill.scale.y;
+advance(6);
+assert.ok(actor.avatar.barProps.get(0).fill.scale.y>fill);
 assert.ok(clearance(actor.avatar,'bottle',true)>0);
+assert.ok(clearance(actor.avatar,0)>0);
+advance(25);
+const passing=actor.avatar.barProps.get(0).getWorldPosition(new T.Vector3());
+advance(2);
+const received=g.avatar.barProps.get(0).getWorldPosition(new T.Vector3());
+assert.ok(passing.distanceTo(received)<.025,'Wine jumps at handover');
+assert.ok(!actor.avatar.barProps.get('stream').visible);
+advance(73);assert.equal(balance,0);assert.equal(units,24);assert.ok(!g.serving);
+// Leaving mid-pour must not award a sip or refund a paid drink.
+Bravo.interact(g);advance(16);assert.ok(g.serving?.free);
+musicAt(6,-2);advance(2);assert.ok(!g.serving);assert.equal(g.drinkLock,0);
+assert.equal(balance,0);assert.equal(units,24);assert.ok(!actor.avatar.barProps.get('stream').visible);
 await g.avatar.setCharacter('marlon');advance(1);
 assert.ok(g.avatar.barProps.get('bottle').visible&&!actor.group.visible);
-console.log('PASS Grande staff, stale buttons, downed staff, six purchases, empty wallet, no order at Marlon');
+console.log('PASS Grande staff, stale buttons, downed staff, six purchases, empty wallet, complimentary wine, interrupted pour');
 // Evaluate the actual skinned meshes in vessel space, including handles.
 function clearance(avatar,id,left=false){
  const rig=avatar.rigs.get(avatar.current),hand=left?rig.barLeft[2]:rig.hand;
@@ -509,9 +540,9 @@ g.eatSnack('gurke');g.stepBar();advance(34);
 assert.equal(g.alcohol.level,0);
 balance=72;
 for(let i=0;i<5;i++){
- Bravo.order(g,1);advance(92);assert.equal(g.stepBar(),false);
+ Bravo.interact(g);Bravo.order(g,1);advance(92);assert.equal(g.stepBar(),false);
 }
-Bravo.order(g,1);
+Bravo.interact(g);Bravo.order(g,1);
 assert.ok(g.serving);
 advance(56);assert.ok(g.alcohol.full);assert.equal(balance,0);
 assert.ok(g.stepBar()&&g.busy&&g.grandeKick);
@@ -628,13 +659,23 @@ for(const [id,dx,dz] of [['maxBravo',1.32,1.95],['bianca',-1.72,0],['wera',0,-2.
  camera.position.set(p.x+dx,1.7,p.z+dz);camera.lookAt(p.x,1.7,p.z);
  camera.updateMatrixWorld();
  g.clock+=3;advance(1);
+ if(id==='maxBravo'){
+  assert.equal(Bravo.station(g),'bar');
+  assert.match(g.grandePanel.children[0].textContent,/Mit Max reden/);
+  voices.length=0;balance=12;
+  g.onKey('PadY');assert.ok(g.grandePanel.innerHTML.includes(name));assert.equal(balance,12);
+  assert.ok(Object.values(u6.Max).includes(voices[0]));
+  g.selectionGrande=1;g.onKey('PadY');assert.equal(g.serving?.server?.actor.model,id);
+  advance(96);assert.equal(balance,0);assert.ok(!g.serving);
+  g.alcohol.sober();continue;
+ }
  assert.equal(Bravo.station(g),'');
  assert.equal(g.guestNear()?.name,name);
  prompt='';g.updatePrompt();
  assert.ok(prompt.includes(name)&&prompt.includes('Y'),prompt);
  voices.length=messages.length=0;
  if(id==='bianca')g.use();else g.onKey('PadY');
- if(id==='maxBravo'||id==='bianca'){
+ if(id==='bianca'){
   assert.equal(voices.length,1,name);
   g.clock+=3;g.onKey('PadY');
   assert.equal(voices.length,2,name);
@@ -646,7 +687,7 @@ for(const [id,dx,dz] of [['maxBravo',1.32,1.95],['bianca',-1.72,0],['wera',0,-2.
  }
  assert.ok(!g.serving);
 }
-console.log('PASS Grande Y interaction outside ordering zones with Max, Bianca, Wera and Alina');
+console.log('PASS Grande diagonal order with Max, Y conversations with Bianca, Wera and Alina');
 
 // Walk to Centro across the road. Only the bartender should get the suit.
 // Node does not have a DOM image decoder, so simulate a late TextureLoader callback.
@@ -694,20 +735,41 @@ for(const [x,z,w,d] of g.centro.obstacles){
  for(const m of party.list)assert.ok(Math.abs(m.home.x-x)>w+.2||Math.abs(m.home.z-z)>d+.2,'Centro seat '+m.actor.model);
 }
 console.log('PASS Centro entrance, counter collision, Marlon suit, 15 stools, same cast');
-centroAt(7.25,2.85);assert.equal(Bravo.station(g),'');
+centroAt(7.25,2.85);assert.equal(Bravo.station(g),'marlon');
 const drinkBefore=g.alcohol.level;
-balance=12;g.onKey('PadY');advance(90);checkCentroMiddle();
-assert.ok(!g.serving);assert.equal(balance,12);assert.equal(g.alcohol.level,drinkBefore);
+balance=12;g.onKey('PadY');assert.ok(g.serving?.free);advance(22);checkCentroMiddle();
+assert.ok(actor.avatar.barProps.get('stream').visible);
+advance(102);checkCentroMiddle();
+assert.ok(!g.serving);assert.equal(balance,12);assert.equal(g.alcohol.level,drinkBefore+3/30);
+g.onKey('KeyY');assert.ok(g.serving?.free);advance(10);
+actor.hit(0,0,false,false);advance(2);assert.ok(!g.serving);assert.equal(balance,12);
+assert.equal(g.alcohol.level,drinkBefore+3/30);actor.knock.reset();
 centroAt(3.64,4.22);assert.equal(Bravo.station(g),'');
 assert.ok(!g.grandePanel);Bravo.order(g,1);assert.equal(balance,12);assert.ok(!g.serving);
 // Actual keyboard and gamepad inputs must buy from the selected waiter,
 // including while looking directly at a staff member who can also reply.
+// The same spot can face Marlon or the counter. Changing partners must
+// dismiss the old selection, including any queued touch on the previous menu.
+g.cam.yaw=Math.PI;centroAt(7.25,4.92);
+assert.equal(Bravo.station(g),'bar');
+g.onKey('KeyY');const oldWine=g.grandePanel.children[0];
+assert.ok(g.barTalk?.server);assert.equal(balance,12);
+g.cam.yaw=0;advance(2);assert.equal(Bravo.station(g),'marlon');
+assert.ok(!g.barTalk);oldWine.onclick();assert.ok(!g.serving);assert.equal(balance,12);
+g.cam.yaw=Math.PI;centroAt(6.73,4.98);g.onKey('PadY');
+const oldMax=g.grandePanel.children[1];
+centroAt(7.81,4.98);oldMax.onclick();assert.ok(!g.serving);assert.equal(balance,12);
+assert.ok(!g.barTalk);assert.match(g.grandePanel.children[0].textContent,/Louis/);
 g.selectionGrande=0;balance=12+3*3;
 for(const [i,key] of ['PadY','KeyY','KeyE','KeyZ'].entries()){
  const index=i%2;
  centroAt(index?7.81:6.73,4.98);g.cam.yaw=Math.PI;player.facing=0;
  assert.equal(Bravo.station(g),'bar');
+ const before=balance;
+ assert.ok(g.grandePanel.children[0].textContent.includes(staffCast[index][1]));
+ g.onKey(key);assert.ok(!g.serving);assert.equal(balance,before);
  assert.match(g.grandePanel.innerHTML,/BRAVO CENTRO/);
+ assert.ok(g.grandePanel.innerHTML.includes(staffCast[index][1]));
  if(i===0)g.onKey('PadX');
  if(i===1)g.onKey('KeyQ');
  assert.equal(g.selectionGrande,i?2:1);
@@ -724,7 +786,7 @@ const levelBefore=g.alcohol.level;
 g.clock+=3;observe();
 checkCentroMiddle();
 assert.equal(g.alcohol.level,levelBefore);assert.equal(balance,0);
-console.log('PASS Centro staff-only controller and keyboard orders, Marlon centred, guest handovers');
+console.log('PASS Centro staff sales via controller and keyboard, Marlon pours in place, guest handovers');
 party.next=Infinity;
 for(const m of party.list){
  if(!m.on)continue;

@@ -1,5 +1,5 @@
 import * as Eject from './grande-eject.js?v=f31c55df2e84';
-import * as Talk from './person-talk.js?v=9ec1fa7598a9';
+import * as Talk from './person-talk.js?v=ac8c1751dd87';
 import {buildCentro,updateCentro} from './bravo-centro.js?v=61ca48434b27';
 import {dressCentro} from './centro-suit.js?v=a35a60ab0351';
 import * as Reno from './reno-spray.js?v=d5d783e4f14d';
@@ -822,7 +822,7 @@ export function marlon(g,dt,Regular,activate){
   }
   const centro=centroSide(g);
   if(!!actor.centro!==centro){
-    actor.centro=centro;
+    actor.centro=centro;actor.returnPoint=null;
     const src=actor.src;
     Object.assign(src.pos,centro?centroMiddle:{x:X+9.56,z:Z-12.65});
     Object.assign(src.prev,src.pos);src.speed=0;src.facing=centro?pi:.78;
@@ -835,8 +835,26 @@ export function marlon(g,dt,Regular,activate){
   }
   if(visible&&actor.ready&&!actor.knock.active){
     const src=actor.src,p=src.pos,q=g.player.pos;
+    const talk=g.serving?.free&&g.serving.time<pourTime;
+    const walk=!centro&&!talk&&(actor.returnPoint||distance(p,q)>1.55)&&g.mode==='playing';
     Object.assign(src.prev,p);
-    if(!centro&&Math.hypot(p.x-q.x,p.z-q.z)>1.55&&g.mode==='playing'){
+    if(talk&&!centro&&g.mode==='playing'){
+      // In the Grande Marlon can step into reach. In Centro he keeps his spot.
+      actor.returnPoint??={x:p.x,z:p.z};
+      const d=distance(p,q);
+      if(d>.99&&d<1.75){
+        const step=Math.min(d-.99,Math.min(dt,.1)*.84);
+        p.x+=(q.x-p.x)*step/d;p.z+=(q.z-p.z)*step/d;
+      }
+    }
+    if(walk&&actor.returnPoint){
+      const {x,z}=actor.returnPoint;
+      const d=Math.hypot(x-p.x,z-p.z);
+      const f=Math.min(1,Math.min(.1,dt)*.78/Math.max(.001,d));
+      src.facing=Math.atan2(x-p.x,z-p.z);
+      p.x+=(x-p.x)*f;p.z+=(z-p.z)*f;
+      if(f===1)actor.returnPoint=null;
+    }else if(walk){
       actor.phase=(actor.phase||0)+Math.min(.1,dt)*.46;
       const a=actor.phase;
       p.x=X+9.56+.26*Math.sin(a);p.z=Z-11.95-.7*Math.cos(a);
@@ -914,51 +932,116 @@ const drinks=[
  ['Bier',5,3,4,'<rect x="36" y="21" width="21" height="24" rx="8" fill="none" stroke-width="5"/><path fill="#efa11c" d="M10 14H44V55H10Z"/><path fill="#fff9e6" d="M10 27Q4 20 9 13Q10 7 19 9Q26 2 34 9Q49 6 46 21H22Q21 33 16 32Z"/><path d="M22 36V49M33 27V49" stroke="#ffe592" stroke-width="4"/>'],
  ['Aperol Sour',11,4,3.55,'<path fill="#fff3dc" d="M5 16H59Q54 33 34 35V53L45 57H19L30 53V35Q10 33 5 16Z"/><path fill="#f56618" d="M8 20H56Q48 33 32 33T8 20Z"/><ellipse cx="32" cy="17" rx="26" ry="5" fill="#fff9ee"/><path d="M40 17Q44 3 55 9T51 24" fill="none" stroke="#fd8a15" stroke-width="5"/>']
 ];
-// Serve only across the counter, in front of one of the two actual employees.
-const handover=1.5;
+const handover=1.5,pourTime=2.5;
 function available(m){
  const a=m.actor;
  return a.ready&&a.group.visible&&a.avatar.current===a.model&&!a.avatar.gone&&!a.knock.active&&!m.gift;
 }
-function bartender(g){
- const p=g.grandeParty;
- if(!p?.active||!inGrande(g)||p.centro!==inCentro(g)||g.mode!=='playing'||g.busy||
-    g.player.skating||g.player.flying||Math.abs(g.player.feetY-.14)>.35||g.duel.fighter?.busy||
-    g.duel.fighter?.dead||g.avatar.sitting||g.avatar.gone||g.avatar.knock?.active)return;
- const {x,z}=g.player.pos,centro=p.centro;
- const aisle=centro?z-centroZ:z-floorZ;
- if(centro?(aisle<4.7||aisle>5.56):(aisle< -4.85||aisle> -3.88))return;
- let nearest,dist=centro?.64:.80;
- for(const m of p.staff){
-  const dx=Math.abs(x-m.actor.src.pos.x);
-  if(dx<dist){dist=dx;nearest=m}
- }
- if(nearest&&available(nearest))return nearest;
+function marlonHere(g,centro){
+ const a=g.grandeRegular;
+ return a?.ready&&a.group.visible&&!!a.centro===centro&&a.avatar.current==='marlon'&&
+  !a.knock.active&&!a.avatar.gone&&!g.gifts?.some(k=>k.receiver===a.avatar.root);
 }
-export function station(g){return bartender(g)?'bar':''}
-export function nextDrink(g){g.selectionGrande=((g.selectionGrande||0)+1)%drinks.length}
+// Use the same target for the conversation, touch controls and payment.
+// A customer can also speak diagonally across the counter, especially in the Grande.
+function contact(g){
+ if(!inGrande(g)||g.mode!=='playing'||g.busy||g.serving||g.player.skating||g.player.flying||
+    Math.abs(g.player.feetY-.14)>.35||g.duel.fighter?.busy||g.duel.fighter?.dead||
+    g.avatar.sitting||g.avatar.gone||g.avatar.knock?.active||g.sitAt)return;
+ const {x,z}=g.player.pos,p=g.grandeParty,centro=inCentro(g),a=g.grandeRegular;
+ const yaw=Number.isFinite(g.cam.yaw)?g.cam.yaw+pi:g.player.facing;
+ const fx=Math.sin(yaw),fz=Math.cos(yaw);
+ const aim=q=>((q.x-x)*fx+(q.z-z)*fz)/Math.max(.01,distance(q,g.player.pos));
+ const gap=marlonHere(g,centro)?distance(a.src.pos,g.player.pos):Infinity;
+ const free=gap<(centro?1.25:1.55)&&(gap<=.95||aim(a.src.pos)>.12);
+ const aisle=centro?z-centroZ:z-floorZ;
+ if(p?.active&&p.centro===centro&&(centro?aisle>=4.52&&aisle<=5.56:aisle>=-4.85&&aisle<=-3.88)){
+  if(free&&aim(a.src.pos)>.84)return a;
+  let best,score=Infinity;
+  for(const m of p.staff){
+   const q=m.actor.src.pos,dx=Math.abs(x-q.x),dot=aim(q);
+   const close=dx<(centro?.64:.80);
+   if(!close&&(dx>1.4||dot<.92||distance(q,g.player.pos)>2.45))continue;
+   const cost=dx+(1-dot)*.42;
+   if(cost<score){score=cost;best=m}
+  }
+  if(best)return available(best)?best:undefined;
+ }
+ if(free)return a;
+}
+export function station(g){
+ const who=contact(g);
+ return !who?'':who===g.grandeRegular?'marlon':'bar';
+}
+function menuOpen(g,server){
+ return !!server&&g.barTalk?.server===server&&g.barTalk.centro===inCentro(g);
+}
+function face(g,point){
+ g.player.facing=Math.atan2(point.x-g.player.pos.x,point.z-g.player.pos.z);
+}
+function handsBusy(g){
+ return g.drinkLock>0||g.avatar.drinkT>0||g.smokes?.smoking||g.avatar.armed;
+}
+export function interact(g,voices={}){
+ const who=contact(g);
+ if(!who)return;
+ if(menuOpen(g,who))return order(g);
+ if(handsBusy(g))return g.ui.toast('Mach erst die Hände frei.');
+ const free=who===g.grandeRegular,centro=inCentro(g);
+ if(free&&g.alcohol.full)return g.ui.toast('Pegel voll!');
+ const a=free?who:who.actor;
+ face(g,a.src.pos);
+ Talk.play(g,free?'Marlon':who.name,voices);
+ if(free){
+  const len=drinks[0][3];
+  g.barTalk=null;
+  g.serving={i:0,time:0,len,free:true,centro};
+  g.drinkLock=len+pourTime;
+  g.ui.toast('Marlon · Geht aufs Haus!');
+ }else{
+  g.barTalk={server:who,centro};
+ }
+ panel(g);
+}
+export function nextDrink(g){
+ if(!menuOpen(g,contact(g)))return;
+ g.selectionGrande=((g.selectionGrande||0)+1)%drinks.length;
+ panel(g);
+}
 export function order(g,i=g.selectionGrande||0){
- const server=bartender(g);
- if(!server||g.serving||g.drinkLock>0||g.avatar.drinkT>0||g.smokes?.smoking||g.avatar.armed||
-    !Number.isInteger(i)||i<0||i>=drinks.length)return;
+ const server=contact(g);
+ if(!menuOpen(g,server)||handsBusy(g)||!Number.isInteger(i)||i<0||i>=drinks.length)return;
  const [name,price,units,len]=drinks[i];
  if(units&&g.alcohol.full)return g.ui.toast('Pegel voll!');
  if(!g.wallet.pay(price))return g.ui.toast('Zu wenig Geld');
- const point=server.actor.src.pos;
- g.player.facing=Math.atan2(point.x-g.player.pos.x,point.z-g.player.pos.z);
- g.serving={i,time:0,len,server,centro:g.grandeParty.centro,price};
+ face(g,server.actor.src.pos);
+ const {x,z}=g.player.pos;
+ g.serving={i,time:0,len,server,centro:g.barTalk.centro,price,origin:{x,z}};
+ g.barTalk=null;
  g.drinkLock=len+handover;
  g.ui.toast(server.name+' · '+name+'  −'+price+' €');
+ panel(g);
 }
 function panel(g){
- const server=!g.serving&&bartender(g),centro=inCentro(g);
- const key=(server?.name||'')+(g.selectionGrande||0)+(centro?'centro':'');
+ const server=contact(g),centro=inCentro(g),open=menuOpen(g,server);
+ if(!open)g.barTalk=null;
+ const name=server&&server===g.grandeRegular?'Marlon':server?.name;
+ const key=server?name+(open?'menu'+(g.selectionGrande||0):'talk')+(centro?'centro':''):'';
  if(g.grandeKey===key)return;
  g.grandeKey=key;
  g.grandePanel?.remove();g.grandePanel=null;
  if(!server)return;
  const box=g.grandePanel=document.createElement('div');
  box.style.cssText='position:fixed;bottom:6%;left:50%;transform:translateX(-50%);z-index:42;background:#29171aed;color:#ffe9ba;text-align:center;padding:11px 12px;border:1px solid #dcb06c;border-radius:12px;font:700 12px Arial;white-space:nowrap;box-shadow:0 6px 25px #0005';
+ if(!open){
+  const btn=document.createElement('button');
+  btn.style.cssText='cursor:pointer;border:0;background:transparent;color:inherit;font:700 15px Arial;padding:4px 8px';
+  btn.textContent='E / Y  ·  Mit '+name+' reden';
+  btn.onpointerdown=e=>e.stopPropagation();
+  btn.onclick=()=>{if(g.grandePanel===box&&contact(g)===server&&inCentro(g)===centro)g.use()};
+  box.append(btn);
+  return;
+ }
  const title=(centro?'BRAVO CENTRO':'BRAVO GRANDE')+' · '+server.name;
  box.innerHTML='<div style="font: bold 16px Georgia;letter-spacing:3px;margin-bottom:8px">' +title+'</div>';
  drinks.forEach(([name,price,,,art],i)=>{
@@ -966,7 +1049,7 @@ function panel(g){
   btn.style.cssText='cursor:pointer;vertical-align:middle;border:0;border-radius:6px;padding:4px 0;font:700 clamp(10px,2.4vw,14px) Arial;white-space:normal;min-height:84px;width:min(15vw,98px);background:'+(active?'#ffdf95;color:#391b18':'transparent;color:#ffeaca');
   btn.innerHTML='<svg style="display:block;margin:auto;width:min(11vw,52px)" viewBox="0 0 64 64" stroke="#301c17" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">'+art+'</svg>'+name+'<br>'+price+' €';
   btn.onpointerdown=e=>e.stopPropagation();
-  btn.onclick=()=>{if(g.grandePanel===box&&bartender(g)===server&&inCentro(g)===centro){g.selectionGrande=i;order(g,i)}};
+  btn.onclick=()=>{if(g.grandePanel===box&&contact(g)===server&&inCentro(g)===centro){g.selectionGrande=i;order(g,i)}};
   box.append(btn);
  });
  box.insertAdjacentHTML('beforeend','<div style="margin-top:8px">Q / X　Auswahl　　 E / Y　Bestellen</div>');
@@ -981,6 +1064,7 @@ function glass(T,i){
   obj.add(mesh);mesh.position.set(x,y,z);return mesh;
  };
  const clear=0xf5ffff;
+ if(i==='stream'){part(.005,.004,1,0,0xffdd85,.9);return obj}
  if(i==='bottle'){
   const dark=0x151515;
   part(.054,.052,.21,-.055,dark);part(.019,.054,.108,.104,dark);
@@ -1211,11 +1295,24 @@ function sip(a,T,ik,i,f,seated=false,fill=1,reach=0,meeting=null){
  if(obj.fill){obj.fill.scale.y=Math.max(.001,fill*(1-.79*ease((f-.49)*3)));obj.fill.position.y=.033*obj.fill.scale.y}
  return obj;
 }
-function bottle(a,T,ik){
- const obj=prop(a,T,'bottle');
- const grip=new T.Vector3(.29,1+.03*Math.sin((a.barClock||0)*4),.26);
- obj.rotation.set(-.15,0,-.15);
- obj.position.copy(arm(a,T,ik,true,grip,obj,'bottle')||grip);
+function bottle(a,T,ik,t=-1,meeting=null){
+ const obj=prop(a,T,'bottle'),pour=ease((t-.05)/.65)*ease((2.12-t)/.55);
+ const grip=new T.Vector3(.29,1+.03*Math.sin((a.barClock||0)*4),.26).lerp(new T.Vector3(.04,1.34,.34),pour);
+
+ obj.rotation.set(-.15*(1-pour),-.035*pour,-.15+2.06*pour);
+ grip.z+=.05*Math.sin(pi*pour);
+ obj.position.copy(arm(a,T,ik,true,grip,obj,'bottle',pour)||grip);
+ if(t<0)return;
+ const cup=sip(a,T,ik,0,0,false,ease((t-.67)/.91),ease((t-1.94)/.55),meeting);
+ if(!cup)return;
+ const tip=new T.Vector3(0,.248,0).applyQuaternion(obj.quaternion).add(obj.position);
+ const end=cup.position.clone();end.y+=.05;
+ const line=prop(a,T,'stream');
+ line.scale.x=line.scale.z=ease((t-.64)/.13)*ease((1.6-t)/.11);
+ line.visible=t>.64&&t<1.6;
+ line.position.lerpVectors(tip,end,.5);line.scale.y=tip.distanceTo(end);
+ line.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),tip.sub(end).normalize());
+
 }
 // Withdraw from the stem first, then ease the elbow back into the idle clip.
 function withdraw(a,T,ik,f){
@@ -1446,7 +1543,7 @@ function startVisit(g,p){
  if(!guest?.on||guest.gift||guest.actor.knock.active){p.next=p.time+.38;return}
  for(let i=0;i<p.staff.length;i++){
   const server=p.staff[(p.served+i)%p.staff.length],goal=server.aisle;
-  if(!available(server)||distance(goal,g.player.pos)<.77)continue;
+  if(!available(server)||g.barTalk?.server===server||distance(goal,g.player.pos)<.77)continue;
   const origin=server.actor.src.pos,path=route(g,p,guest,goal,origin);
   if(!path)continue;
   p.visit={guest,server,host:server.actor.avatar,centro:p.centro,origin,path,trail:[guest.home],phase:'go',t:0,wait:0};
@@ -1466,7 +1563,7 @@ function stepVisit(g,p,dt){
  const {guest:m,server,origin}=v,a=m.actor,src=a.src,pos=src.pos;
  if(!m.on){atHome(m);p.visit=null;p.next=p.time+2;return}
  if(v.phase!=='back'&&(!available(server)||a.knock.active||m.gift||!inGrande(g)||g.busy||
-    g.serving?.server===server||distance(server.aisle,g.player.pos)<.62))goBack(g,p,v);
+    g.serving?.server===server||g.barTalk?.server===server||distance(server.aisle,g.player.pos)<.62))goBack(g,p,v);
  if(a.knock.active||m.gift){src.speed=0;src.state='idle';return}
  Object.assign(src.prev,pos);
  if(v.phase==='go'||v.phase==='back'){
@@ -1598,7 +1695,9 @@ function across(ticket,a,T,ik,t,i,centro){
  const dir=centro?-1:1,top=(centro?1.21:1.283)+glassBase[i];
  const x=src.x-.14*dir;
  const set=new T.Vector3(x,top,src.z+dir*.46);
- const edge=new T.Vector3(x,top,centro?centroZ+5.838:floorZ-5.155);
+ // Slide towards an off-centre buyer, staying on the clear part of the top.
+ const reach=centro?.44:.64,side=ticket.origin?Math.max(-reach,Math.min(reach,ticket.origin.x-src.x)):0;
+ const edge=new T.Vector3(x+side,top,centro?centroZ+5.838:floorZ-5.155);
  const slide=ease((t-.73)/.50),lift=ease((t-1.19)/.31);
  if(t<handover){
   const obj=prop(h,T,i);
@@ -1733,32 +1832,54 @@ export function carry(a,dt,T,ik){
 export function service(g,dt,Regular,activate,T,ik,playable,customers,female){
  dt=g.mode==='playing'?Math.min(dt,.1):0;
  guests(g,dt,Regular,activate,T,ik,playable,customers,female);
- const a=g.avatar,m=g.grandeRegular,s=g.serving;
- carry(a,dt,T,ik);
- if(m?.group.visible&&!m.knock.active){
-  m.avatar.barClock=g.grandeParty?.time||0;
-  bottle(m.avatar,T,ik);
- }
+ const a=g.avatar,m=g.grandeRegular;
+ let s=g.serving;
  if(s){
   const waiting=s.server&&s.time<handover;
-  // A cancelled handoff must never cost the customer a drink.
-  const interrupted=waiting&&(!available(s.server)||s.centro!==inCentro(g)||
-   !inGrande(g)||distance(s.server.aisle,g.player.pos)>1.35);
+  const pouring=s.free&&s.time<pourTime;
+  const interrupted=(waiting||pouring)&&(!inGrande(g)||s.centro!==inCentro(g)||
+   (waiting?(!available(s.server)||distance(s.origin,g.player.pos)>1.35):
+    (!marlonHere(g,s.centro)||distance(m.src.pos,g.player.pos)>(s.centro?1.42:1.75))));
   if(a.gone||a.knock?.active||interrupted||g.mode==='title'){
    if(waiting)g.wallet.refund(s.price);
-   g.serving=null;g.drinkLock=0;
+   s=g.serving=null;g.drinkLock=0;
+  }else s.time+=dt;
+ }
+ carry(a,dt,T,ik);
+ let meet;
+ if(m?.group.visible&&!m.knock.active){
+  m.avatar.barClock=g.grandeParty?.time||0;
+  if(s?.free&&s.time<pourTime+.6){
+   // Share the handover point, then leave it fixed while the hands separate.
+   if(s.time<pourTime||!s.transfer){
+    s.transfer=m.avatar.root.getWorldPosition(new T.Vector3()).lerp(a.root.getWorldPosition(new T.Vector3()),.5);
+    s.transfer.y+=1.36;
+   }
+   meet=s.transfer;
+  }
+  const reach=meet&&m.avatar.root.worldToLocal(meet.clone());
+  bottle(m.avatar,T,ik,reach&&s.time<pourTime?s.time:-1,reach);
+  if(reach){
+   const rig=m.avatar.rigs.get(m.avatar.current);
+   if(s.time<pourTime)rig.releaseAt=reach;
+   else withdraw(m.avatar,T,ik,(s.time-pourTime)/.6);
+  }
+ }
+ if(s){
+  const f=(s.time-(s.free?pourTime:s.server?handover:0))/s.len;
+  if(f>=1)g.serving=null;
+  else if(s.free&&f<0){
+   if(meet&&s.time>1.92){
+    const reach=ease((s.time-1.92)/.58);
+    arm(a,T,ik,false,new T.Vector3(-.25,.88,.12).lerp(a.root.worldToLocal(meet.clone()),reach));
+   }
   }else{
-   s.time+=dt;
-   const f=(s.time-(s.server?handover:0))/s.len;
-   if(f>=1)g.serving=null;
-   else{
-    if(s.server)across(s,a,T,ik,s.time,s.i,s.centro);
-    else sip(a,T,ik,s.i,f);
-    if(f>.4&&!s.used){
-     s.used=true;const units=drinks[s.i][2];
-     if(units)g.alcohol.shot(units);
-     g.sound.play('gulp');
-    }
+   if(s.server)across(s,a,T,ik,s.time,s.i,s.centro);
+   else sip(a,T,ik,s.i,f,false,1,s.free?1-ease(f*6):0,meet&&a.root.worldToLocal(meet.clone()));
+   if(f>.4&&!s.used){
+    s.used=true;const units=drinks[s.i][2];
+    if(units)g.alcohol.shot(units);
+    g.sound.play('gulp');
    }
   }
  }

@@ -39,6 +39,8 @@ export function installGrandeGuests(src){
   // Upgrade the previous keyboard-only greeting on prebuilt copies too.
   src=src.replace('else if(t==="KeyY"||t==="KeyZ")this.greetNearby();',
     'else if(t==="KeyY"||t==="KeyZ")Bravo.station(this)?this.use():this.greetNearby();');
+  src=src.replace('if(this.greetNearby())return;if(Bravo.station(this))return Bravo.order(this);',
+    'if(this.greetNearby())return;if(Bravo.station(this))return Bravo.interact(this,u6);');
   const edits=[
     ['marlon:"assets/npcs/marlon.glb"', 'marlon:"assets/npcs/marlon.glb",maxBravo:"assets/npcs/max-bravo.glb",louisBravo:"assets/npcs/louis-bravo.glb"'],
     ['function xo(a){return Fx(a)?', 'function xo(a){return a==="maxBravo"?"Max":a==="louisBravo"?"Louis":Fx(a)?'],
@@ -75,7 +77,7 @@ export function installGrandeGuests(src){
      'guestNear(){return Bravo.Talk.near(this,Bravo.inGrande(this),Bravo.station(this),xo,De.list)}greetNearby(){const t=this.guestNear();if(!t)return false;Bravo.Talk.greet(this,t,u6,od,Ds.talkGap);return true}'],
     ['const e=b2(t.name);e&&this.sound.voice(e)}talkToBartender','Bravo.Talk.play(this,t.name,u6)}talkToBartender'],
     ['const t=this.spot;if(Bravo.station(this))return Bravo.order(this);',
-     'const t=this.spot;if(this.greetNearby())return;if(Bravo.station(this))return Bravo.order(this);'],
+     'const t=this.spot;if(this.greetNearby())return;if(Bravo.station(this))return Bravo.interact(this,u6);'],
     ['return this.enterCar(this.carSpot);const e=this.guestNear();if(e&&!this.duel.fighter.busy)return this.talkToGuest(e);if(!t&&!this.duel.fighter.busy)',
      'return this.enterCar(this.carSpot);if(!t&&!this.duel.fighter.busy)'],
     ['else if(t==="KeyE"||t==="PadY")this.use();',
