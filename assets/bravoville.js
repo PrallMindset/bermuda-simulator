@@ -1,7 +1,11 @@
-import * as Eject from './grande-eject.js?v=81950107724d';
-export {Eject};
+import * as Eject from './grande-eject.js?v=f31c55df2e84';
+import * as Talk from './person-talk.js?v=309436ccfd2a';
+import {buildCentro,updateCentro} from './bravo-centro.js?v=61ca48434b27';
+import {dressCentro} from './centro-suit.js?v=a35a60ab0351';
+export {Eject,Talk};
 // A separate street block in the same physics world. North is -Z.
 const X=1600,Z=1600,pi=Math.PI;
+const centroX=X+16.25,centroZ=Z+9.35;
 const inDistrict=peer=>!peer.feet||here(peer.feet);
 export const here=p=>Math.abs(p.x-X)<120&&Math.abs(p.z-Z)<120;
 const stop={x:X-2,z:Z,dx:0,dz:-1,travel:28};
@@ -246,15 +250,16 @@ function district(g,T){
       }
     }
   }
-  house(7,24,1,3,0xe5bc89,0x466358);
+  house(7,9.25,1,3,0xe5bc89,0x466358);
   house(25,6,-1,4,0xcac1ab,0x6a4843);
-  for(const z of [-5,5])for(const x of [14,23,30]){
+  for(const z of [-5,5])for(const x of (z>0?[14,26,30]:[14,23,30])){
     box(x,1.85,z,.13,3.7,.13,ink,true);
     box(x,3.87,z,.48,.5,.48,0xffdb94);
     box(x,4.2,z,.68,.16,.68,ink);
   }
   welcome(T,root);
   grande(g,T,root);
+  g.centro=buildCentro(g,T,root);
   for(const [color,list] of batches){
     const mesh=new T.InstancedMesh(cube,new T.MeshStandardMaterial({color}),list.length);
     list.forEach((m,i)=>mesh.setMatrixAt(i,m));mesh.receiveShadow=true;root.add(mesh);
@@ -276,7 +281,9 @@ function outsideRoof(geometry,points,vertices){
   for(let i=0;i<end;){
     const x=points[i]-X,z=points[i+2]-Z;
     // Allow for slanted rain (the upper end can be 27.5 cm upwind).
-    if(x>=6.96&&x<=25.04+(vertices===2?.28:0)&&z>=-17.04&&z<=-6.96&&points[i+1]<17.72){
+    const drift=vertices===2?.28:0;
+    if((x>=6.96&&x<=25.04+drift&&z>=-17.04&&z<=-6.96&&points[i+1]<17.72)||
+       (x>=16.21&&x<=30.79+drift&&z>=9.31&&z<=17.09&&points[i+1]<4.8)){
       end-=stride;
       for(let j=0;j<stride;j++){
         const a=points[i+j];points[i+j]=points[end+j];points[end+j]=a;
@@ -724,6 +731,7 @@ export function update(g,dt){
   const near=here(p);
   g.bravoBlock.visible=near;
   for(const lamp of r.lights)lamp.visible=near;
+  updateCentro(g,dt);
   if(!near){g.atCountryEdge=false;return}
   const atEdge=Math.abs(p.z-Z)>26.8||p.x-X>39.8;
   if(atEdge&&!g.atCountryEdge&&!g.cabTrip)g.ui.toast('Rückfahrt nur per Taxi · Flipphone benutzen');
@@ -738,7 +746,7 @@ export function update(g,dt){
   }
   for(const {pivot,side} of g.grandeDoors){
     const dist=side?Math.hypot(x-.24,z+1.57):Math.hypot(x-1.57,z+.24);
-    const eject=side&&g.grandeKick?.ready;
+    const eject=side&&g.grandeKick?.ready&&!g.grandeKick.centro;
     const angle=(side?1:-1)*(dist<2.1||eject?1.54:0);
     if(eject)pivot.rotation.y=angle*Eject.doorOpen(g.grandeKick.time);
     else pivot.rotation.y+=(angle-pivot.rotation.y)*(1-Math.exp(-11*dt));
@@ -792,6 +800,17 @@ function arrangeNames(g){
 }
 
 // A single regular at the rounded end of the bar. The opening to the aisle stays clear.
+// Share a single set of animated rigs and multiplayer target IDs between
+// the two venues. Switch on the street, well before reaching either doorway.
+function centroSide(g){
+  const {x,z}=g.player.pos;
+  if(x<X+11||!here(g.player.pos))return false;
+  if(z>Z+3)return true;
+  if(z<Z-3)return false;
+  const look=-Math.cos(g.cam.yaw);
+  if(Math.abs(look)>.4)return look>0;
+  return g.grandeParty?.centro??false;
+}
 export function marlon(g,dt,Regular,activate){
   const near=!!g.bravoBlock&&here(g.player.pos)&&g.inside<0;
   let actor=g.grandeRegular;
@@ -807,6 +826,13 @@ export function marlon(g,dt,Regular,activate){
       hit:(...args)=>actor.hit(...args)
     });
   }
+  const centro=centroSide(g);
+  if(!!actor.centro!==centro){
+    actor.centro=centro;actor.returnPoint=null;
+    const src=actor.src;
+    Object.assign(src.pos,centro?{x:centroX+7.25,z:centroZ+6.38}:{x:X+9.56,z:Z-12.65});
+    Object.assign(src.prev,src.pos);src.speed=0;src.facing=centro?pi:.78;
+  }
   const visible=near&&g.avatar.current!=='marlon'&&
     !g.duel.shown.some(peer=>inDistrict(peer)&&peer.foe.wanted==='marlon');
   if(visible&&!actor.loading){
@@ -816,12 +842,12 @@ export function marlon(g,dt,Regular,activate){
   if(visible&&actor.ready&&!actor.knock.active){
     const src=actor.src,p=src.pos,q=g.player.pos;
     const talk=g.serving?.free&&g.serving.time<2.5;
-    const visit=g.grandeParty?.visit;
+    const visit=!!g.grandeParty?.centro===centro&&g.grandeParty?.visit;
     const host=!talk&&visit&&!visit.local&&visit.phase!=='back'&&g.mode==='playing';
-    const walk=!talk&&!host&&(actor.returnPoint||Math.hypot(p.x-q.x,p.z-q.z)>1.55)&&g.mode==='playing';
+    const walk=!centro&&!talk&&!host&&(actor.returnPoint||Math.hypot(p.x-q.x,p.z-q.z)>1.55)&&g.mode==='playing';
     Object.assign(src.prev,p);
     let stepping=false;
-    if(talk&&g.mode==='playing'){
+    if(talk&&!centro&&g.mode==='playing'){
       // Step into reach instead of stretching either arm beyond its length.
       actor.returnPoint??={x:p.x,z:p.z};
       const d=Math.hypot(q.x-p.x,q.z-p.z);
@@ -846,19 +872,28 @@ export function marlon(g,dt,Regular,activate){
       const a=actor.phase;
       p.x=X+9.56+.26*Math.sin(a);p.z=Z-11.95-.7*Math.cos(a);
       src.facing=Math.atan2(.26*Math.cos(a),.7*Math.sin(a));
-    }else if(g.mode==='playing')src.facing=turn(src.facing,Math.atan2(q.x-p.x,q.z-p.z),dt*6);
+    }else if(g.mode==='playing'){
+      const face=centro&&Math.hypot(p.x-q.x,p.z-q.z)>4?pi:Math.atan2(q.x-p.x,q.z-p.z);
+      src.facing=turn(src.facing,face,dt*6);
+    }
     src.speed=dt?Math.hypot(p.x-src.prev.x,p.z-src.prev.z)/dt:0;
     src.state=src.speed>.07?'walk':'idle';
   }
   actor.update(dt,visible&&actor.avatar.current==='marlon',0);
+  if(actor.ready)dressCentro(actor.avatar,g.grande.T,centro);
 }
 
-// Both original MP3 streams in order. Native looping keeps the long track
-// out of the decoded sound-effect cache, especially on mobile.
+export function inCentro(g){
+  if(!g.bravoBlock||g.inside>=0||g.cabTrip)return false;
+  const {x,z}=g.player.pos;
+  return x>centroX+.18&&x<centroX+14.32&&z>centroZ+.16&&z<centroZ+7.53&&
+    g.player.feetY>-.2&&g.player.feetY<4.46;
+}
+// Both walk-in venues share the same service, weather, music and controller hooks.
 export function inGrande(g){
   if(!g.bravoBlock||g.inside>=0||g.cabTrip)return false;
   const p=g.player.pos;
-  return p.x>X+7.28&&p.x<X+24.82&&p.z<Z-7.28&&p.z>Z-16.82&&
+  return inCentro(g)||p.x>X+7.28&&p.x<X+24.82&&p.z<Z-7.28&&p.z>Z-16.82&&
     g.player.feetY>-.2&&g.player.feetY<4.46;
 }
 export function clubMusic(g,gesture=false){
@@ -914,6 +949,7 @@ export function station(g){
  if(!inGrande(g)||g.mode!=='playing'||g.busy||g.player.skating||g.player.flying||g.duel.fighter?.busy||g.avatar.sitting||g.avatar.gone)return '';
  const {x,z}=g.player.pos,a=g.grandeRegular;
  if(a?.group.visible&&!a.knock.active&&Math.hypot(x-a.src.pos.x,z-a.src.pos.z)<1.55)return 'marlon';
+ if(inCentro(g))return x>centroX+1.3&&x<centroX+13.2&&z>centroZ+4.12&&z<centroZ+5.68?'bar':'';
  return x>X+10.5&&x<X+18.65&&z>Z-12.1&&z<Z-10.87?'bar':'';
 }
 export function nextDrink(g){g.selectionGrande=((g.selectionGrande||0)+1)%drinks.length}
@@ -935,14 +971,15 @@ export function order(g,i=g.selectionGrande||0){
 }
 function panel(g){
  const place=g.serving?'':station(g);
- const key=place+(g.selectionGrande||0);
+ const key=place+(g.selectionGrande||0)+(inCentro(g)?'centro':'');
  if(g.grandeKey===key)return;
  g.grandeKey=key;
  g.grandePanel?.remove();g.grandePanel=null;
  if(!place)return;
  const box=g.grandePanel=document.createElement('div');
  box.style.cssText='position:fixed;bottom:6%;left:50%;transform:translateX(-50%);z-index:42;background:#29171aed;color:#ffe9ba;text-align:center;padding:11px 12px;border:1px solid #dcb06c;border-radius:12px;font:700 12px Arial;white-space:nowrap;box-shadow:0 6px 25px #0005';
- box.innerHTML='<div style="font: bold 16px Georgia;letter-spacing:3px;margin-bottom:8px">'+(place==='bar'?'★ BRAVO GRANDE ★':'MARLON')+'</div>';
+ const title=inCentro(g)?'★ BRAVO CENTRO ★':'★ BRAVO GRANDE ★';
+ box.innerHTML='<div style="font: bold 16px Georgia;letter-spacing:3px;margin-bottom:8px">'+(place==='bar'?title:'MARLON')+'</div>';
  drinks.forEach(([name,price,,,art],i)=>{
   if(place==='marlon'&&i)return;
   const btn=document.createElement('button'),active=place==='marlon'||i===(g.selectionGrande||0);
@@ -1256,6 +1293,46 @@ function partyLayout(){
  circle([['darja',10.13,-4.56],['freako',11.48,-4.56],['aloisa',11.94,-3.76],['antoinette',10.58,-3.77]]);
  return seats;
 }
+function centroLayout(){
+ const spots=[];
+ function stools(xs,z,yaw){
+  const group=spots.length;
+  for(const x of xs)spots.push({x,z,yaw,group,seat:true,high:true});
+ }
+ stools([1.15,2.13,3.11],1.09,pi);stools([4.09,5.07],1.09,pi);
+ stools([9.43,10.41],1.09,pi);stools([11.39,12.37,13.35],1.09,pi);
+ stools([2.2,3.16,4.12],4.83,0);stools([10.9,11.86],4.83,0);
+ function circle(points){
+  const group=spots.length;
+  const cx=points.reduce((s,p)=>s+p[0],0)/points.length,cz=points.reduce((s,p)=>s+p[1],0)/points.length;
+  for(const [x,z] of points)spots.push({x,z,yaw:Math.atan2(cx-x,cz-z),group,seat:false,high:false});
+ }
+ circle([[1.3,2.8],[2.3,2.38],[2.5,3.45]]);
+ circle([[12,3.6],[11.95,2.5],[13,2.96]]);
+ circle([[4.5,2.8],[5.4,3.24]]);
+ circle([[9.1,2.66],[10.1,3.18]]);
+ return spots;
+}
+function setVenue(p,centro){
+ if(!!p.centro===centro)return;
+ p.centro=centro;p.visit=null;p.chat=null;p.next=p.time+3;p.chatAt=p.time+1;
+ if(p.caption)p.caption.visible=false;
+ p.groups.clear();
+ const layout=centro?centroLayout():null;
+ for(const m of p.list){
+  m.grande??={home:m.home,high:m.high,yaw:m.yaw,seat:m.seat,group:m.group};
+  const src=m.actor.src,wasHigh=m.high;
+  if(centro){
+   const spot=layout[m.index]??{x:.75+(m.index-25)*.85,z:4.15,yaw:pi,high:false,group:25,seat:false};
+   m.home={x:centroX+spot.x,z:centroZ+spot.z};
+   m.high=spot.high;m.seat=spot.seat;m.yaw=spot.yaw;m.group=spot.group;
+  }else Object.assign(m,m.grande);
+  if(m.high!==wasHigh)src.pos.y+=m.high?.29:-.29;
+  if(!p.groups.has(m.group))p.groups.set(m.group,[]);
+  p.groups.get(m.group).push(m);
+  m.peer=null;m.served=false;m.elapsed=.1;atHome(m);
+ }
+}
 function makeParty(g,Regular,playable,customers,female){
  const ids=new Set([...playable(),...customers.filter(([id])=>female(id)).map(([id])=>id)]);
  ids.delete('marlon');
@@ -1325,9 +1402,11 @@ function route(g,party,member,goal,host){
  const people=party.list.filter(m=>m!==member&&!m.seat&&m.on).map(m=>m.home);
  if(host)people.push(host);
  if(distance(g.player.pos,start)>.7&&distance(g.player.pos,goal)>.7)people.push(g.player.pos);
- const obstacles=g.grande.obstacles;
+ const obstacles=(party.centro?g.centro:g.grande).obstacles;
  function clear(x,z){
-  if(x<floorX+.62||x>floorX+17.39||z<floorZ-9.48||z>floorZ-.75)return false;
+  if(party.centro){
+   if(x<centroX+.48||x>centroX+14.02||z<centroZ+.48||z>centroZ+7.22)return false;
+  }else if(x<floorX+.62||x>floorX+17.39||z<floorZ-9.48||z>floorZ-.75)return false;
   for(const [cx,cz,w,d] of obstacles)if(Math.abs(x-cx)<w+.31&&Math.abs(z-cz)<d+.31)return false;
   for(const p of people)if((p.x-x)**2+(p.z-z)**2<.65**2)return false;
   return true;
@@ -1385,12 +1464,13 @@ function startVisit(g,p){
  if(!hostReady(g,local)){p.next=p.time+.65;return}
  const host=local?g.avatar:g.grandeRegular.avatar;
  const origin=local?g.player.pos:g.grandeRegular.src.pos;
- const yaw=local?host.root.rotation.y:0;
+ const yaw=local?host.root.rotation.y:p.centro?pi:0;
  const index=p.index++%p.walkers.length;
  const guest=p.walkers[index];
  if(!guest?.on||guest.gift||guest.actor.knock.active){p.next=p.time+.38;return}
  for(const off of (local?[0,.34,-.34]:[0,-.55,.55,-1.12,1.12,-2.16,pi])){
-  const goal={x:origin.x+Math.sin(yaw+off)*.90,z:origin.z+Math.cos(yaw+off)*.90};
+  const reach=p.centro&&!local?.96:.90;
+  const goal={x:origin.x+Math.sin(yaw+off)*reach,z:origin.z+Math.cos(yaw+off)*reach};
   if(!local&&distance(goal,g.player.pos)<.7)continue;
   const path=route(g,p,guest,goal,origin);
   if(!path)continue;
@@ -1491,6 +1571,16 @@ function conversations(g,p,T){
    if(d<best){best=d;nearest=present}
   }
  }
+ // Give the player the floor while a guest responds. Seated guests turn
+ // their head and gesture without getting up or losing their place.
+ const reply=Talk.listening(g);
+ if(reply?.key.startsWith('bravo:')&&inGrande(g)){
+  const m=p.list.find(m=>m.actor.model===reply.id);
+  if(m?.on&&!m.gift&&!m.actor.knock.active&&m!==p.visit?.guest){
+   m.peer={home:g.player.pos};m.speaks=true;m.beat=(g.clock-reply.start)/(reply.until-reply.start);
+  }
+  p.chat=null;return;
+ }
  if(!inGrande(g)||g.mode!=='playing'||g.serving||station(g)||g.busy){p.chat=null;return}
  if(!p.chat&&nearest&&p.time>=p.chatAt){
   const i=p.spoken++%nearest.length;
@@ -1560,8 +1650,9 @@ function guests(g,dt,Regular,activate,T,ik,playable,customers,female){
  }
  if(!p.active)for(const m of p.list)if(!m.actor.group.parent)g.scene.add(m.actor.group);
  p.active=true;
+ setVenue(p,centroSide(g));
  const playerIds=new Set([g.avatar.current,...g.duel.shown.filter(inDistrict).map(peer=>peer.foe.wanted)]);
- const close=near&&distance(g.player.pos,{x:floorX+9,z:floorZ-5})<31;
+ const close=near&&distance(g.player.pos,p.centro?{x:centroX+7.25,z:centroZ+3.85}:{x:floorX+9,z:floorZ-5})<31;
  if(close)p.time+=dt;
  for(const m of p.list){
   const a=m.actor,eligible=!playerIds.has(a.model);

@@ -17,16 +17,17 @@ function cast(g){
  return [first||cover.shift(),second||cover.shift()].filter(Boolean);
 }
 function outside(g){
- g.player.teleport(doorX-landing,.13,doorZ,true);
- g.player.facing=pi/2;g.player.state='idle';g.player.speed=0;
- g.cam.yaw=-pi/2;g.cam.pitch=.18;g.cam.snap();
+ const centro=g.grandeKick.centro;
+ g.player.teleport(centro?1623.5:doorX-landing,.13,centro?1609.35-landing:doorZ,true);
+ g.player.facing=centro?0:pi/2;g.player.state='idle';g.player.speed=0;
+ g.cam.yaw=centro?pi:-pi/2;g.cam.pitch=.18;g.cam.snap();
 }
 export function tick(g,dt,inside){
  let k=g.grandeKick;
  if(!k){
   if(!inside||!g.alcohol.full||g.busy||g.duel.fighter.busy||g.avatar.gone||
      g.duel.fighter.dead||g.avatar.knock?.active||g.ponyRide||g.ponyPhase)return false;
-  k=g.grandeKick={time:-.24,ready:false,wait:0,fade:0};
+  k=g.grandeKick={centro:g.player.pos.z>1600,time:-.24,ready:false,wait:0,fade:0};
   g.input.holdA();
   g.ui.toast('Feierabend! Ab vor die Tür!');
  }
@@ -78,7 +79,7 @@ function skeleton(avatar,T){
 export function draw(g,T){
  const k=g.grandeKick,t=k.time,cam=g.cam.camera;
  const v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),q=()=>new T.Quaternion();
- const pt=(x,y,z)=>v(doorX-z,floor+y,doorZ+x);
+ const pt=(x,y,z)=>k.centro?v(1623.5-x,floor+y,1609.35-z):v(doorX-z,floor+y,doorZ+x);
  const up=v(0,1,0),at=o=>o.getWorldPosition(v());
  const ramp=(a,b)=>smooth((t-a)/(b-a)),wave=(a,b,c)=>ramp(a,b)-ramp(b,c);
  const undo=[],saved=new Set();
@@ -131,7 +132,7 @@ export function draw(g,T){
   for(const obj of [rig.bottle,rig.glass,rig.cig,rig.ember,...(a.barProps?.values()||[]),...(a.heldModels?.values()||[])])hide(obj);
   const base=root.position.clone(),rot=root.quaternion.clone();
   for(const [o,idleQ] of idle){keep(o);o.quaternion.copy(idleQ)}
-  root.position.copy(pt(x,0,z));root.rotation.set(0,yaw-pi/2,0,'YXZ');
+  root.position.copy(pt(x,0,z));root.rotation.set(0,yaw-(k.centro?pi:pi/2),0,'YXZ');
   const hip=b.Hips||rig.hips,origin=at(hip).y-floor;
   const footY={},toeDir={};
   for(const [part] of sides){

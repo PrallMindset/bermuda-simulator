@@ -6,13 +6,13 @@ registerHooks({load(url,ctx,next){
   const src=String(next(url,ctx).source);
   const start=src.indexOf('const Vf=new URLSearchParams(location.search),SX=');
   if(start<0)throw Error('Game entry changed');
-  return {format:'module',shortCircuit:true,source:src.slice(0,start)+';export {K7 as T,Kj,Xj,uY,nX,i6,wu,kY,FK,lV,aV,xY,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT,ns,pr}'};
+  return {format:'module',shortCircuit:true,source:src.slice(0,start)+';export {K7 as T,Kj,Xj,uY,nX,i6,wu,kY,FK,lV,aV,xY,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT,ns,pr,u6}'};
 }});
 const noop=()=>{},el=()=>({children:[],dataset:{},style:{},relList:{supports:()=>true},addEventListener:noop,append(...x){this.children.push(...x)},insertAdjacentHTML:noop,replaceChildren(){this.children=[]},remove:noop,classList:{toggle:noop,remove:noop,add:noop},getContext:()=>new Proxy({measureText:()=>({width:75}),createRadialGradient:()=>({addColorStop:noop}),createLinearGradient:()=>({addColorStop:noop})},{get:(o,k)=>o[k]??noop})});
 const ids={};globalThis.document={body:el(),createElement:el,getElementById:k=>ids[k]??=el(),addEventListener:noop,querySelectorAll:()=>[]};
 globalThis.Image=class {async decode(){} addEventListener(){}};
 globalThis.window=globalThis;globalThis.location=new URL('http://localhost/');globalThis.addEventListener=noop;globalThis.self=globalThis;
-const {T,Kj,Xj,uY,nX,i6,wu,kY,FK,lV,aV,xY,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT,ns,pr}=await import('../assets/bermuda-game.js');
+const {T,Kj,Xj,uY,nX,i6,wu,kY,FK,lV,aV,xY,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT,ns,pr,u6}=await import('../assets/bermuda-game.js');
 await Kj();const physics=new Xj();const player=new uY(physics);const taxi=new i6(physics);
 console.log('READY',taxi.group.children.length)
 import assert from 'node:assert/strict';
@@ -105,7 +105,7 @@ console.log('PASS three road ends, field edges, opposite house, local knockout a
 // Test the actual weather generator, including wind, both doors and the street.
 const weather=g.weatherFx=new FK({sky:{setWeather:noop},sunLight:new T.DirectionalLight(),ambient:new T.HemisphereLight(),fog:new T.Fog(0xddddff,56,180)});
 for(const kind of ['rain','storm','snow']){
- for(const [x,z] of [[1614,1589],[1608.5,1593.3],[1606.8,1591.5],[1602,1598]]){
+ for(const [x,z] of [[1614,1589],[1608.5,1593.3],[1606.8,1591.5],[1602,1598],[1623.5,1613],[1623.5,1609.2]]){
   const pos=new T.Vector3(x,1.8,z);
   for(let i=0;i<8;i++){
    weather.update({kind,cloud:100,strength:1,wind:40},pos,true,i===0?4:1/60);
@@ -115,11 +115,12 @@ for(const kind of ['rain','storm','snow']){
    assert.ok(count>100,'weather still visible outside');
    for(let j=0;j<count*3;j+=3){
     assert.ok(xyz[j]<1607||xyz[j]>1625||xyz[j+2]<1583||xyz[j+2]>1593||xyz[j+1]>=17.72,'precipitation beneath Grande roof');
+    assert.ok(xyz[j]<1616.25||xyz[j]>1630.75||xyz[j+2]<1609.35||xyz[j+2]>1617.05||xyz[j+1]>=4.8,'precipitation beneath Centro roof');
    }
   }
  }
 }
-console.log('PASS dry Bravo Grande, wet street in rain, wind, thunderstorm and snow');
+console.log('PASS dry Grande and Centro, wet street in rain, wind, thunderstorm and snow');
 
 for(const [x,z,dx,dz,n] of [[1.57,1.9,0,-1,133],[-1.95,-1.57,1,0,133],[2,-3.64,1,0,345],[9,-3.64,0,-1,55]]){
  player.teleport(1607+x,.18,1593+z,false);physics.step();
@@ -390,7 +391,7 @@ function observe(local){
   assert.notEqual(a.model,g.avatar.current);
   if(a.src.state==='walk'){
    steps++;
-   for(const [x,z,w,d] of g.grande.obstacles){
+   for(const [x,z,w,d] of (party.centro?g.centro:g.grande).obstacles){
     assert.ok(Math.abs(a.src.pos.x-x)>w+.24||Math.abs(a.src.pos.z-z)>d+.24,'Guest crosses furniture: '+a.model);
    }
   }
@@ -404,7 +405,7 @@ function observe(local){
   }
  }
  assert.ok(steps&&lines.size>=2&&streams&&served.size>=2&&returned>=2);
- assert.equal(balance,moneyBefore);assert.equal(units,unitsBefore);
+ if(!party.centro){assert.equal(balance,moneyBefore);assert.equal(units,unitsBefore)}
  console.log('PASS',local?'player Marlon':'NPC Marlon',[...served],lines.size,'conversation lines');
 }
 function leave(){
@@ -535,3 +536,148 @@ g.drinkVodka();
 assert.ok(g.alcohol.full&&g.stepBar()&&g.foxKick&&!g.grandeKick);
 assert.ok(!messages.some(line=>line.includes('1/2')),'no first-drink warning');
 console.log('PASS first full meter dispatch for Fox and exclusion of other venues');
+
+// Use the real Grande seating plan and controller route. A guest without
+// recordings must never play the voice of someone at the next table.
+g.foxKick=null;g.setInside(-1);g.alcohol.sober();g.avatar.resetVodka();
+Object.assign(g,{spot:null,atmSpot:-1,cigSpot:-1,taxiSpot:-1,carSpot:-1,
+ guests:[],tmpGuest:new T.Vector3(),drinkLock:0,clock:0});
+leave();await g.avatar.setCharacter('josh');musicAt(6.96,-2.9);await populate();
+const voices=[];
+let prompt;
+g.sound.voice=key=>voices.push(key);
+g.ui.setPrompt=(_,parts)=>prompt=parts.join(' ');
+for(const [id,dx,dz] of [['max',0,.82],['bianca',-1.72,0],['wera',0,-2.05],['alina',0,.9]]){
+ const target=g.npcByKey.get('bravo:'+id),name=xo(id);
+ assert.ok(target.here);
+ const p=target.feet(new T.Vector3());
+ player.teleport(p.x+dx,.14,p.z+dz,false);
+ player.facing=Math.atan2(-dx,-dz);g.cam.yaw=player.facing+Math.PI;
+ camera.position.set(p.x+dx,1.7,p.z+dz);camera.lookAt(p.x,1.7,p.z);
+ camera.updateMatrixWorld();
+ g.clock+=3;advance(1);
+ assert.equal(Bravo.station(g),'');
+ assert.equal(g.guestNear()?.name,name);
+ prompt='';g.updatePrompt();
+ assert.ok(prompt.includes(name)&&prompt.includes('Y'),prompt);
+ voices.length=messages.length=0;
+ if(id==='bianca')g.use();else g.onKey('PadY');
+ if(id==='max'||id==='bianca'){
+  assert.equal(voices.length,1,name);
+  g.clock+=3;g.onKey('PadY');
+  assert.equal(voices.length,2,name);
+  assert.ok(voices.every(key=>Object.values(u6[name]).includes(key)),name);
+  assert.notEqual(voices[1],voices[0],name+' varies replies');
+ }else{
+  assert.deepEqual(voices,[]);
+  assert.ok(messages.some(text=>text.includes(name)),name);
+ }
+ assert.ok(!g.serving);
+}
+console.log('PASS Grande Y interaction with standing Max, seated Bianca and unvoiced Wera and Alina');
+
+// Walk to Centro across the road. Only the bartender should get the suit.
+// Node does not have a DOM image decoder, so simulate a late TextureLoader callback.
+const facade=scene.getObjectByName('Bravo Centro · Farnetani');
+assert.equal(facade,g.centro.room);
+const body=actor.avatar.model.getObjectByName('geometry_0'),grandeMaterial=body.material;
+const wardrobe=T.TextureLoader.prototype.load;
+let textureReady,textureURL;
+T.TextureLoader.prototype.load=function(url,ready){textureURL=url;textureReady=ready;return new T.Texture()};
+const initial=party.list.map(m=>[m.actor.model,m.home.x,m.home.z,m.actor.src.pos.y]);
+const centroAt=(x,z)=>{musicAt(9.25+x,16.35+z);advance(2);Bravo.update(g,.05)};
+g.clock+=3;g.cam.yaw=Math.PI;g.serving=null;g.drinkLock=0;
+centroAt(7.25,-2.8);
+assert.ok(!Bravo.inCentro(g)&&party.centro&&actor.centro);
+assert.match(textureURL,/marlon-centro[.]jpg/);
+assert.equal(body.material,grandeMaterial);
+assert.ok(readFileSync('assets/npcs/marlon-centro.jpg').readUInt16BE()===0xffd8);
+const emerald=new T.Texture();
+textureReady(emerald);T.TextureLoader.prototype.load=wardrobe;
+const south=Gx();south.moveY=-1;
+for(let i=0;i<365;i++){player.step(south,0);physics.step();if(i%3===0)advance(1)}
+assert.ok(player.grounded&&Bravo.inCentro(g)&&player.pos.z>1614.61&&player.pos.z<1614.96,'Centro pass '+player.pos.z);
+assert.equal(Bravo.station(g),'marlon');
+assert.equal(body.material.map,emerald);
+assert.equal(actor.src.pos.x,1623.5);assert.ok(Math.abs(actor.src.pos.z-1615.73)<.01);
+assert.ok(emerald.colorSpace===T.SRGBColorSpace&&!emerald.flipY);
+assert.equal(count(),24);
+assert.equal(g.npcTargets.filter(n=>n.here).length,25);
+assert.equal(party.list.filter(m=>m.on&&m.actor.avatar.sitting&&m.high).length,15);
+assert.ok(g.centro.lights.every(l=>l.visible)&&g.grande.lights.every(l=>!l.visible));
+for(const [x,z,w,d] of g.centro.obstacles){
+ for(const m of party.list)assert.ok(Math.abs(m.home.x-x)>w+.2||Math.abs(m.home.z-z)>d+.2,'Centro seat '+m.actor.model);
+}
+console.log('PASS Centro entrance, counter collision, Marlon suit, 15 stools, same cast');
+const freeBefore=balance;
+g.onKey('PadY');assert.ok(g.serving?.free);
+advance(120);assert.ok(!g.serving);assert.equal(balance,freeBefore);
+centroAt(5.5,4.59);assert.equal(Bravo.station(g),'bar');
+assert.match(g.grandePanel.innerHTML,/BRAVO CENTRO/);
+balance=12;Bravo.order(g,1);advance(64);assert.equal(balance,0);assert.ok(!g.serving);
+centroAt(6.6,2.38);assert.equal(Bravo.station(g),'');
+const levelBefore=g.alcohol.level;
+observe(false);
+assert.equal(g.alcohol.level,levelBefore);assert.equal(balance,0);
+console.log('PASS Centro complimentary drink, Negroni purchase and two guest handovers');
+party.next=Infinity;
+for(const m of party.list){
+ if(!m.on)continue;
+ const {x,z}=m.home;
+ let found=false;
+ for(const d of [.92,1.3,1.57]){
+  for(let i=0;i<16&&!found;i++){
+   const yaw=i*Math.PI/8,px=x-d*Math.sin(yaw),pz=z-d*Math.cos(yaw);
+   if(px<1616.75||px>1630.25||pz<1609.92||pz>1616.55)continue;
+   if(g.centro.obstacles.some(([a,b,w,h])=>Math.abs(a-px)<w+.32&&Math.abs(b-pz)<h+.32))continue;
+   if(party.list.some(other=>other.on&&Math.hypot(other.home.x-px,other.home.z-pz)<.5))continue;
+   player.teleport(px,.14,pz,false);g.cam.yaw=yaw+Math.PI;
+   found=g.guestNear()?.key==='bravo:'+m.actor.model;
+  }
+  if(found)break;
+ }
+ assert.ok(found,'Y unreachable in Centro: '+m.actor.model);
+ g.clock+=3;voices.length=messages.length=0;g.onKey('PadY');
+ const name=xo(m.actor.model);
+ if(u6[name])assert.ok(typeof u6[name]==='string'?u6[name]===voices[0]:Object.values(u6[name]).includes(voices[0]),name);
+ else assert.ok(!voices.length&&messages.some(t=>t.includes(name)),name);
+}
+console.log('PASS Y interaction with all visible Centro guests');
+centroAt(7.25,2.55);g.alcohol.shot(30);assert.ok(g.stepBar());
+for(let i=0;i<30&&!g.grandeKick?.ready;i++)g.stepBar();
+assert.ok(g.grandeKick?.ready&&g.grandeKick.centro);
+assert.deepEqual(g.grandeKick.actors.map(a=>a.model),['marlon','rene']);
+g.renderer.render=()=>{scene.updateMatrixWorld();assert.ok(camera.position.toArray().every(Number.isFinite))};
+for(const t of [.5,2.4,4.4,6.6,8.2]){g.grandeKick.time=t;Bravo.Eject.draw(g,T)}
+g.grandeKick.time=8.45;g.stepBar();
+assert.ok(!Bravo.inGrande(g)&&!g.busy&&Math.abs(player.pos.x-1623.5)<.01&&Math.abs(player.pos.z-1606.94)<.01);
+g.alcohol.sober();musicAt(4.5,-3.18);advance(3);
+assert.ok(!party.centro&&Bravo.inGrande(g)&&!Bravo.inCentro(g));
+assert.equal(body.material,grandeMaterial);assert.equal(g.npcTargets.length,26);
+for(const [i,m] of party.list.entries()){
+ const [id,x,z,y]=initial[i];
+ assert.ok(m.actor.model===id&&x===m.home.x&&z===m.home.z&&Math.abs(m.actor.src.pos.y-y)<.001,id);
+}
+console.log('PASS Centro ejection onto south sidewalk, Grande outfit and original seating restored');
+
+// Actual Fox door offsets. Aim at each speaker, then at the entrance between them.
+const streetCast=g.npcTargets;
+player.teleport(0,.14,1.42,false);g.spot={kind:'enter',bar:1};
+g.npcTargets=['door:1','vice-door:1'].map((key,i)=>({
+ key,here:true,down:false,root:new T.Group(),
+ feet:v=>v.set(i?1.15:-1.15,.14,.55)
+}));
+for(const [i,name] of ['Michi','Vizebürgermeister'].entries()){
+ g.cam.yaw=Math.atan2(i?1.15:-1.15,.55-1.42)+Math.PI;
+ assert.equal(g.guestNear()?.name,name);
+ voices.length=0;
+ for(const key of ['PadY','KeyY','KeyZ']){g.clock+=3;g.onKey(key)}
+ assert.equal(voices.length,3);
+ if(i){
+  assert.ok(voices.every(key=>/^voiceVice[1-4]$/.test(key)));
+  assert.ok(voices[0]!==voices[1]&&voices[1]!==voices[2]);
+ }else assert.ok(voices.every(key=>key==='voiceMayorEntry'));
+}
+g.cam.yaw=0;assert.equal(g.guestNear(),undefined);
+g.npcTargets=streetCast;g.spot=null;
+console.log('PASS Fox entrance and both doormen, controller and keyboard Y, no voice crossover');

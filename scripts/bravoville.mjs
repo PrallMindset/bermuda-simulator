@@ -37,6 +37,23 @@ export function installBravo(src){
 // Also upgrade an already composed Pages build without reapplying the taxi hooks.
 export function installGrandeGuests(src){
   const edits=[
+    ['guestNear(){let t=null,e=1/0;for(const s of this.guests){if(!this.sameSpace(s)||s.cur.state==="down"||s.gone||Math.abs(s.worldPos(this.tmpGuest).y-this.player.feetY)>f6.floorTolerance)continue;const i=s.dist(this.player.pos.x,this.player.pos.z),n=s.cfg.talkRadius;i<n&&(!this.spot||i<n*.6)&&i<e&&(t=s,e=i)}return t}',
+     'guestNear(){return Bravo.Talk.near(this,Bravo.inGrande(this),Bravo.station(this),xo,De.list)}greetNearby(){const t=this.guestNear();if(!t)return false;Bravo.Talk.greet(this,t,u6,od,Ds.talkGap);return true}'],
+    ['const e=b2(t.name);e&&this.sound.voice(e)}talkToBartender','Bravo.Talk.play(this,t.name,u6)}talkToBartender'],
+    ['const t=this.spot;if(Bravo.station(this))return Bravo.order(this);',
+     'const t=this.spot;if(this.greetNearby())return;if(Bravo.station(this))return Bravo.order(this);'],
+    ['return this.enterCar(this.carSpot);const e=this.guestNear();if(e&&!this.duel.fighter.busy)return this.talkToGuest(e);if(!t&&!this.duel.fighter.busy)',
+     'return this.enterCar(this.carSpot);if(!t&&!this.duel.fighter.busy)'],
+    ['else if(t==="KeyE"||t==="PadY")this.use();',
+     'else if(t==="KeyE"||t==="PadY")this.use();else if(t==="KeyY"||t==="KeyZ")this.greetNearby();'],
+    ['updatePrompt(){if(Bravo.station(this))',
+     'updatePrompt(){const person=this.guestNear();if(this.grandePanel)this.grandePanel.hidden=!!person;if(person)return this.promptAtm=-2,this.ui.setPrompt("person:"+person.key+person.name,["Y","Mit "+person.name+" reden"]);if(Bravo.station(this))'],
+    [':0,i=this.mode==="playing"&&!this.busy?this.guestNear():null;if(i)return this.promptAtm=-2,this.ui.setPrompt(`npc${i.bar}-${i.name}`,["Y",`Mit ${i.name} reden`]);',
+     ':0;/* person prompt handled above */'],
+    ['this.pedestrians?.update(t,this.inside<0,this.player.pos.x,this.player.pos.z);',
+     'this.pedestrians?.update(t,this.inside<0,this.player.pos.x,this.player.pos.z,Bravo.Talk.pedestrian(this));'],
+    ['if(!i)return this.ui.toast("Smirnow · Hol dir etwas aus der Vitrine!");',
+     'if(!i)return s.nod(),this.sound.voice("voiceSmirnow"),this.ui.toast("Smirnow · Hol dir etwas aus der Vitrine!");'],
     ['if(FoxKick.tick(this,t))return true;', 'if(Bravo.Eject.tick(this,t,Bravo.inGrande(this))||FoxKick.tick(this,t))return true;'],
     ['get busy(){return !!this.foxKick', 'get busy(){return !!this.grandeKick||!!this.foxKick'],
     ['leaveBar(){this.foxKick=null;', 'leaveBar(){this.grandeKick=null;this.foxKick=null;'],

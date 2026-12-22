@@ -6,10 +6,13 @@ import {installBravo,installGrandeGuests} from './bravoville.mjs';
 const read=p=>readFileSync(p,'utf8');
 const hash=s=>createHash('sha256').update(s).digest('hex').slice(0,12);
 const dest='assets/bermuda-game.js',entry='assets/bartu-start.js';
-const eject=hash(read('assets/grande-eject.js'));
 const district='assets/bravoville.js';
-const bravo=read(district).replace(/grande-eject\.js\?v=[a-f0-9]+/,'grande-eject.js?v='+eject);
-if(!bravo.includes('grande-eject.js?v='+eject))throw Error('Missing ejection scene');
+let bravo=read(district);
+for(const name of ['grande-eject','person-talk','bravo-centro','centro-suit']){
+ const version=name+'.js?v='+hash(read('assets/'+name+'.js'));
+ bravo=bravo.replace(new RegExp(name+'[.]js[?]v=[a-f0-9]+'),version);
+ if(!bravo.includes(version))throw Error('Missing module '+name);
+}
 const header='import * as Bravo from "./bravoville.js?v='+hash(bravo)+'";';
 const fox='fox-kick.js?v='+hash(read('assets/fox-kick.js'));
 const base=read(dest).replace(/fox-kick\.js\?v=[a-f0-9]+/,fox);
