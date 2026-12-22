@@ -36,7 +36,14 @@ export function installBravo(src){
 
 // Also upgrade an already composed Pages build without reapplying the taxi hooks.
 export function installGrandeGuests(src){
+  // Upgrade the previous keyboard-only greeting on prebuilt copies too.
+  src=src.replace('else if(t==="KeyY"||t==="KeyZ")this.greetNearby();',
+    'else if(t==="KeyY"||t==="KeyZ")Bravo.station(this)?this.use():this.greetNearby();');
   const edits=[
+    ['marlon:"assets/npcs/marlon.glb"', 'marlon:"assets/npcs/marlon.glb",maxBravo:"assets/npcs/max-bravo.glb",louisBravo:"assets/npcs/louis-bravo.glb"'],
+    ['function xo(a){return Fx(a)?', 'function xo(a){return a==="maxBravo"?"Max":a==="louisBravo"?"Louis":Fx(a)?'],
+    ['function zb(a){return Fx(a)?', 'function zb(a){return a==="maxBravo"?1.9:a==="louisBravo"?1.6:Fx(a)?'],
+    ['this.cancelSunflower(),this.drinkLock=0,this.clearDrugEffects()', 'this.cancelSunflower(),this.serving=null,this.drinkLock=0,this.clearDrugEffects()'],
     // Lift the driver's knees and angle both shins toward the pedals so his shoes clear the floor.
     ['c(e("LeftUpLeg"),e("LeftLeg"),new S(.08,-.12,1))','c(e("LeftUpLeg"),e("LeftLeg"),new S(.08,.105,1))'],
     ['c(e("LeftLeg"),e("LeftFoot"),new S(0,-1,.3))','c(e("LeftLeg"),e("LeftFoot"),new S(0,-1,1.26))'],
@@ -72,7 +79,7 @@ export function installGrandeGuests(src){
     ['return this.enterCar(this.carSpot);const e=this.guestNear();if(e&&!this.duel.fighter.busy)return this.talkToGuest(e);if(!t&&!this.duel.fighter.busy)',
      'return this.enterCar(this.carSpot);if(!t&&!this.duel.fighter.busy)'],
     ['else if(t==="KeyE"||t==="PadY")this.use();',
-     'else if(t==="KeyE"||t==="PadY")this.use();else if(t==="KeyY"||t==="KeyZ")this.greetNearby();'],
+     'else if(t==="KeyE"||t==="PadY")this.use();else if(t==="KeyY"||t==="KeyZ")Bravo.station(this)?this.use():this.greetNearby();'],
     ['updatePrompt(){if(Bravo.station(this))',
      'updatePrompt(){const person=this.guestNear();if(this.grandePanel)this.grandePanel.hidden=!!person;if(person)return this.promptAtm=-2,this.ui.setPrompt("person:"+person.key+person.name,["Y","Mit "+person.name+" reden"]);if(Bravo.station(this))'],
     [':0,i=this.mode==="playing"&&!this.busy?this.guestNear():null;if(i)return this.promptAtm=-2,this.ui.setPrompt(`npc${i.bar}-${i.name}`,["Y",`Mit ${i.name} reden`]);',
@@ -106,6 +113,8 @@ export function installGrandeGuests(src){
   ];
   for(const [old,next] of edits){
     if(src.includes(next))continue;
+    // Schwabing adds a wave to this same greeting on composed builds.
+    if(next.includes('Bravo.Talk.greet')&&src.includes(next.replace('Bravo.Talk.greet','this.avatar.salute=1;Bravo.Talk.greet')))continue;
     if(src.split(old).length!==2)throw Error('Bravoville hook changed: '+old);
     src=src.replace(old,()=>next);
   }

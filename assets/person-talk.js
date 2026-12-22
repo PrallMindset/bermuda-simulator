@@ -52,6 +52,7 @@ function shopPeople(bar){
 
 // Use the very same selection for the Y prompt and the button press.
 export function near(g,grande,station,display,dancers){
+  if(station==='bar')return;
   const p=g.player;
   if(g.mode!=='playing'||g.busy||g.duel.fighter.busy||g.duel.fighter.dead||
      g.avatar.gone||g.avatar.knock?.active||g.serving||p.skating||p.flying||
@@ -79,7 +80,6 @@ export function near(g,grande,station,display,dancers){
     if(spot==='enter'&&(key.startsWith('door:')||key.startsWith('vice-door:'))&&dot<.965)return;
     if(spot==='counter'&&key.startsWith('bar:'))return;
     if(g.taxiSpot>=0&&key==='taxi')return;
-    if(station==='marlon'&&key==='bravo:marlon')return;
     const weight=d*.32+(1-dot)*4;
     if(weight>=score)return;
     // Trace over tables, ending just before the person's own collider.
