@@ -4,6 +4,8 @@ export function improveBowling(src){
     if(!src.includes(a)||src.indexOf(a)!==src.lastIndexOf(a))throw Error('Bowling anchor changed: '+a);
     src=src.replace(a,()=>b);
   }
+  edit('sI={tourAir:','sI={freakoSet:"assets/audio/freako-set.mp3",tourAir:');
+  edit('barSongs:{russian:','barSongs:{"amish-freako":{id:"freakoSet",volume:.26},russian:');
   edit('function Cr(a){return a===ys.characters.josh.glb?','function Cr(a){return a===ys.npcs.freako?bg+a+"?v=11bfff0c":a===ys.characters.josh.glb?');
   edit('function lI(a){return aI.has(a)?','function lI(a){return a!==ys.npcs.freako&&aI.has(a)?');
   edit('!this.tourMenu?.active&&!this.input.locked&&this.mode==="playing"', '!this.bowling&&!this.tourMenu?.active&&!this.input.locked&&this.mode==="playing"');
@@ -25,5 +27,5 @@ export function improveBowling(src){
   edit('glass:r,label:i==="black"','beerStyle:i==="yellow"||i==="green",angle:o,glass:r,label:i==="black"');
   edit('const f=new ep([[0,0],[.032,.005]', 'Freako.crateBeer(K7,new URL("./boentert.webp",import.meta.url).href,e,this.bottles.filter(x=>x.beerStyle).map(x=>[t.x([x.x,0]),x.y,t.z([0,x.z]),x.size,x.angle]));this.bottles=this.bottles.filter(x=>!x.beerStyle);const f=new ep([[0,0],[.032,.005]');
   for(const a of ['Bier gekauft','Bier aus dem Kühlschrank','Bier eingesammelt','Bier ${qe.beerPrice}'])src=src.replaceAll(a,a.replace('Bier','Böntertbräu'));
-  return 'import * as Freako from "./freako.js?v=af13";\n'+src;
+  return 'import * as Freako from "./freako.js?v=af14";\n'+src;
 }

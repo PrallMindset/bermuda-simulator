@@ -1,7 +1,7 @@
-import {actors} from './lane-cast.js';
+import {actors} from './lane-cast.js?v=14';
 import {beer,crateBeer} from './boentert.js';
 export {beer,crateBeer};
-import {deck} from './pin-deck.mjs';
+import {deck} from './pin-deck.mjs?v=14';
 import {gloss,varnish,reflections} from './lane-finish.mjs';
 // Plan axis faces the pavement. Door centre is the middle of the western shop.
 export function address(house,spread){

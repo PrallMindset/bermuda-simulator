@@ -3,7 +3,7 @@ import {World,Body,Sphere,Box,Vec3} from './freako-cannon.mjs';
 export function deck(pins,x,speed,slope){
   const world=new World({gravity:new Vec3(0,-9.81,0),allowSleep:true});
   world.solver.iterations=13;
-  Object.assign(world.defaultContactMaterial,{friction:.21,restitution:.34,contactEquationStiffness:1e7});
+  Object.assign(world.defaultContactMaterial,{friction:.115,restitution:.31,contactEquationStiffness:1e7});
   world.addBody(new Body({shape:new Box(new Vec3(.57,.1,1.9)),position:new Vec3(0,-.1,-17.5)}));
   const bodies=[];
   for(const p of pins){
@@ -17,6 +17,17 @@ export function deck(pins,x,speed,slope){
   const ball=new Body({linearFactor:new Vec3(1,0,1),mass:7.1,shape:new Sphere(.108),position:new Vec3(x,.109,-17.45),
     velocity:new Vec3(speed*slope,0,-speed),angularVelocity:new Vec3(-speed/.108,0,-speed*slope/.108)});
   world.addBody(ball);
+  // Several contact spheres on one pin can trap a rolling ball against the
+  // floor. Bound the total loss and side deflection on every solver substep.
+  const forward=speed*.55;
+  world.addEventListener('postStep',()=>{
+    const v=ball.velocity;
+    v.z=Math.min(v.z,-forward);
+    const line=-v.z*slope,limit=-v.z*.105;
+    v.x=Math.max(line-limit,Math.min(line+limit,v.x));
+    ball.angularVelocity.x=v.z/.108;
+    ball.angularVelocity.z=-v.x/.108;
+  });
   let impact=0;
   world.addEventListener('beginContact',({bodyA:a,bodyB:b})=>{
     if(a.mass&&b.mass)impact=Math.max(impact,a.velocity.distanceTo(b.velocity));

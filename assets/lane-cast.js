@@ -5,6 +5,51 @@ export function actors(T,root,url,load,cast){
  root.add(rig);rig.add(bottle);rig.visible=bottle.visible=false;
  const v=(...a)=>new T.Vector3(...a),q=()=>new T.Quaternion(),X=v(1,0,0),Z=v(0,0,1);
  let a,style,side;
+ // Meshy hands are rigid. Build a separate curved grip in the bind pose.
+ // Switch back to the untouched shared geometry for all bowling motions.
+ function makeGrip(mesh,hand,sign){
+   const wrist=pos(hand),points=[],parts=[];
+   mesh.traverse(o=>{
+     if(!o.isSkinnedMesh)return;
+     const id=o.skeleton.bones.indexOf(hand);if(id<0)return;
+     const {skinIndex:ids,skinWeight:weights,position:p}=o.geometry.attributes;
+     const rows=[];
+     for(let i=0;i<p.count;i++){
+       if(ids.getX(i)!==id||weights.getX(i)<.42)continue;
+       const delta=v().fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld).sub(wrist);
+       if(delta.length()>.265)continue;
+       rows.push([i,delta]);if(delta.length()>.07)points.push(delta)
+     }
+     if(rows.length)parts.push({o,rows,open:o.geometry})
+   });
+   const along=points.reduce((sum,p)=>sum.add(p),v()).normalize();
+   if(!along.lengthSq())return null;
+   const width=v(0,0,-1);
+   width.addScaledVector(along,-along.dot(width)).normalize();
+   if(!width.lengthSq())return null;
+   const normal=v().crossVectors(width,along);
+   const basis=q().setFromRotationMatrix(new T.Matrix4().makeBasis(width,along,normal));
+   const restQ=q().setFromRotationMatrix(new T.Matrix4().extractRotation(hand.matrixWorld));
+   const offset=basis.invert().multiply(restQ);
+   for(const part of parts){
+     const {o,open,rows}=part,inv=o.matrixWorld.clone().invert();
+     const closed=part.closed=open.clone(),attr=closed.attributes.position;
+     for(const [i,d] of rows){
+       const length=d.dot(along),blend=smooth((length-.018)/.05);
+       if(!blend)continue;
+       const across=d.dot(width),thickness=.016*Math.tanh(d.dot(normal)*60);
+       const angle=Math.min(3.85,Math.max(0,length-.06)/.044);
+       const radius=.051-sign*thickness;
+       const shaped=wrist.clone().addScaledVector(width,.048*Math.tanh(across/.05))
+         .addScaledVector(along,Math.min(length,.06)+radius*Math.sin(angle))
+         .addScaledVector(normal,sign*(.051-radius*Math.cos(angle))).applyMatrix4(inv);
+       const p=v().fromBufferAttribute(attr,i).lerp(shaped,blend);
+       attr.setXYZ(i,p.x,p.y,p.z)
+     }
+     part.rows=null
+   }
+   return {offset,parts}
+ }
  async function prepare(id){
    if(cache.has(id))return cache.get(id);
    const name=cast[id][0].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -29,7 +74,8 @@ export function actors(T,root,url,load,cast){
    const pos=b=>v().setFromMatrixPosition(b.matrixWorld);
    const hips=pos(j.Hips),head=pos(j.Head),feet=[pos(j.LeftFoot),pos(j.RightFoot)];
    const mouth=j.MouthTarget?j.Head.worldToLocal(pos(j.MouthTarget)):j.Head.worldToLocal(head.clone().add(v(0,.044,id===9?-.207:-.125)));
-   return {id,base,j,rest,hips,feet,mouth,head}
+   const sign=cast[id][6],grip=makeGrip(mesh,j[sign===1?'RightHand':'LeftHand'],sign);
+   return {id,base,j,rest,hips,feet,mouth,head,grip}
  }
  function styleFor(id){
    if(a)rig.remove(a.base);
@@ -68,13 +114,20 @@ export function actors(T,root,url,load,cast){
    rotate(j.Spine,q().setFromAxisAngle(Z,-w-.19*bend*side));
    rotate(j.Head,q().setFromAxisAngle(X,.78*bend+.14*up+.33*tip));
    bottle.visible=sip;
-   let grip;
+   let grip,wristQ;
+   for(const p of a.grip?.parts||[])p.o.geometry=sip?p.closed:p.open;
    if(sip){
      const lip=pos(j.Head).add(v(side*.31,-.23,-.33)).lerp(mouth.clone().applyMatrix4(j.Head.matrixWorld),up);
      bottle.rotation.set(.16+1.12*up+.62*tip+.035*tip*Math.sin(19*t),-.21*side*up,.19*side*up);
-     bottle.scale.setScalar(1.12);bottle.position.copy(lip).sub(v(0,.26*1.12,0).applyQuaternion(bottle.quaternion));
+     bottle.scale.setScalar(1);bottle.position.copy(lip).sub(v(0,.26,0).applyQuaternion(bottle.quaternion));
      bottle.rotateY(side*1.02);
-     grip=bottle.position.clone().add(v(0,.122,0).applyQuaternion(bottle.quaternion)).add(v(.08*side,-.053,.03));
+     const width=v(0,1,0).applyQuaternion(bottle.quaternion);
+     const along=v(0,0,-1).applyQuaternion(q().setFromAxisAngle(X,bottle.rotation.x));
+     along.addScaledVector(width,-along.dot(width)).normalize();
+     const normal=v().crossVectors(width,along).normalize();
+     grip=bottle.position.clone().addScaledVector(width,.146)
+       .addScaledVector(along,-.06).addScaledVector(normal,-side*.051);
+     if(a.grip)wristQ=q().setFromRotationMatrix(new T.Matrix4().makeBasis(width,along,normal)).multiply(a.grip.offset);
    }
    let ball;
    for(const sign of [-1,1]){
@@ -93,7 +146,10 @@ export function actors(T,root,url,load,cast){
      const axis=throwing?v(.07*side,-Math.cos(swing),-Math.sin(swing)):v(sign*(.28+bend),-.87+.85*bend,style[5]*bend).normalize();
      const goal=sip&&throwing?grip:start.clone().addScaledVector(axis,.69);
      const palm=reach(arm,elbow,hand,goal,v(sign*.54,-.74,.61));
-     if(throwing&&sip){
+     if(throwing&&sip&&wristQ){
+       const parentQ=q().setFromRotationMatrix(new T.Matrix4().extractRotation(hand.parent.matrixWorld));
+       hand.quaternion.copy(parentQ.invert().multiply(wristQ));
+     }else if(throwing&&sip){
        const center=bottle.position.clone().add(v(0,.123,0).applyQuaternion(bottle.quaternion));
        const desired=center.sub(palm).normalize(),from=palm.clone().sub(pos(elbow)).normalize();
        rotate(hand,q().setFromUnitVectors(from,desired))
@@ -112,6 +168,7 @@ export function actors(T,root,url,load,cast){
    clear(keep=new Map()){
      for(const [id,value] of cache)if(!keep.has(id)){
        rig.remove(value.base);
+       for(const p of value.grip?.parts||[]){p.o.geometry=p.open;p.closed.dispose()}
        value.base.traverse(o=>{if(o.isSkinnedMesh){o.skeleton.dispose();for(const m of [o.material].flat())m.dispose()}});
        cache.delete(id)
      }
