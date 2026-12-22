@@ -21,6 +21,135 @@ export function addAtm(g,Terminals,model){
 export function atmFront(x,z){
   return z>=atm.pos[1]+.35&&Math.abs(x-atm.pos[0])<.98;
 }
+// The roads continue through the haze. Only their playable portions need physics.
+function fields(g,T,root){
+  let seed=7823;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const {sin,cos,abs,min,max}=Math;
+  const edge=(x,z)=>x<0?-x:min(x,abs(z));
+  const grade=-.045;
+  function rise(x,z){
+    const t=min(1,max(0,(max(abs(x),abs(z))-50)/64));
+    const s=min(1,max(0,(edge(x,z)-8)/38));
+    return grade+t*t*(3-2*t)*s*s*(3-2*s)*
+      (8+4.4*sin(x*.049+z*.035)+2.6*cos(z*.083-x*.024)+1.2*sin(x*.113+z*.07));
+  }
+  // Seamless, mipmapped grass grain with a short streak in each blade's direction.
+  const n=256,pixels=new Uint8Array(4*n*n);
+  for(let i=0;i<n*n;i++){
+    const v=155+rand()*99;
+    pixels.set([v,v,v*.95,255],i*4);
+  }
+  for(let i=0;i<n*n;i+=2){
+    const j=4*((i+n+(rand()>.5?0:1))%(n*n));
+    pixels[j]=pixels[j+1]=pixels[j+2]=pixels[4*i];
+  }
+  const grass=new T.DataTexture(pixels,n,n);
+  grass.wrapS=grass.wrapT=T.RepeatWrapping;
+  grass.magFilter=T.LinearFilter;grass.minFilter=T.LinearMipmapLinearFilter;
+  grass.generateMipmaps=true;grass.anisotropy=4;grass.needsUpdate=true;
+  // Dense at the verge, broad facets in the distance; the inner 100 m stay flat.
+  const coord=i=>Math.sign(i)*(2*abs(i)+2*max(0,abs(i)-26)+6*max(0,abs(i)-40));
+  const land=new T.PlaneGeometry(112,112,112,112).rotateX(-Math.PI/2);
+  const {position,uv}=land.attributes,colors=new Float32Array(position.count*3);
+  const shade=new T.Color(),lime=new T.Color(0xafc757),green=new T.Color(0x519048);
+  for(let i=0;i<position.count;i++){
+    const x=coord(position.getX(i)),z=coord(Math.round(position.getZ(i)));
+    const patch=.5+.24*sin(.19*x+.046*z)+.15*cos(.28*z-.083*x)+.09*sin(.32*x+.48*z);
+    shade.copy(green).lerp(lime,patch).multiplyScalar(.91+.17*rand());
+    shade.toArray(colors,3*i);
+    position.setXYZ(i,x,rise(x,z),z);uv.setXY(i,x/9,z/9);
+  }
+  land.setAttribute('color',new T.BufferAttribute(colors,3));land.computeVertexNormals();
+  const lawn=new T.Mesh(land,new T.MeshLambertMaterial({vertexColors:true,map:grass}));
+  lawn.name='Bravoville · Wiesen';lawn.receiveShadow=true;root.add(lawn);
+
+  const places=[],tmp=new T.Object3D();
+  function add(x,y,z,w,h,d,c){
+    tmp.position.set(x,y,z);tmp.scale.set(w,h,d);tmp.rotation.y=rand()*6.28;tmp.updateMatrix();
+    places.push([tmp.matrix.clone(),new T.Color(c)]);
+  }
+  function batch(geometry,material){
+    const mesh=new T.InstancedMesh(geometry,material,places.length);
+    places.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c)});
+    root.add(mesh);places.length=0;
+  }
+  // Low tufts and scattered blooms, clear of the pavement and entrances.
+  const blades=new T.BufferGeometry();
+  blades.setAttribute('position',new T.Float32BufferAttribute([
+    -.45,0,0, .04,0,0, -.62,.86,0, 0,0,-.18, 0,0,.26, 0,1,.05,
+    .08,0,.04, .5,0,.04, .58,.75,.04
+  ],3));
+  blades.computeVertexNormals();
+  const tuft=[0x639f3e,0x83a837,0x9dba4f,0x4e8a3d,0xc0c866];
+  const flowers=[];
+  for(let i=0;i<(g.mobile?460:850);i++){
+    const side=i%3,x=side===0?-8-rand()*12:7.7+rand()*33;
+    const z=side===0?rand()*80-40:(side===1?1:-1)*((x<33.3?19.2:8)+rand()*17);
+    for(let j=0;j<5;j++){
+      const u=x+rand()*3-1.5,v=z+rand()*3-1.5,h=.08+rand()*.16;
+      add(u,grade,v,h,h,h,tuft[Math.floor(rand()*tuft.length)]);
+      if(rand()<.045)flowers.push([u,grade+h,v,.035,.023,.035,rand()<.6?0xffdc55:0xfffaeb]);
+    }
+  }
+  batch(blades,new T.MeshLambertMaterial({side:T.DoubleSide}));
+  for(const bloom of flowers)add(...bloom);
+  // Distant irregular copses, leaving broad stretches of open horizon.
+  for(let i=0;i<22;i++){
+    const a=6.28*(i+rand())/22,r=70+rand()*82;
+    for(let j=0;j<6;j++){
+      const x=cos(a)*r+rand()*19-9,z=sin(a)*r+rand()*13-6;
+      if(edge(x,z)<13)continue;
+      const y=rise(x,z),h=3+rand()*7,w=h*(.12+rand()*.22);
+      add(x,y+.13*h,z,.024*h,.52*h,.024*h,0x55482c);
+      add(x,y+.62*h,z,w,.43*h,w,rand()<.5?0x497638:0x37603b);
+      add(x+.46*w,y+.49*h,z-.4*w,.77*w,.26*h,.85*w,0x648735);
+    }
+  }
+  batch(new T.IcosahedronGeometry(1),new T.MeshLambertMaterial());
+}
+
+// The town sign uses the original artwork on a bevelled, double-sided plate.
+// UVs stop at the gold rim, so the studio background never enters the scene.
+const signX=-6.55,signY=2.49,signW=6.7,signH=signW*683/1742;
+function welcome(T,root){
+  const mount=new T.Group();
+  mount.name='Welcome to Bravoville';mount.position.set(signX,signY,0);mount.rotation.y=pi/2;
+  root.add(mount);
+  const a=signW/2,b=signH/2,r=.31;
+  const outline=new T.Shape();
+  outline.moveTo(-a+r,-b);outline.lineTo(a-r,-b);outline.absarc(a-r,-b+r,r,-pi/2,0);
+  outline.lineTo(a,b-r);outline.absarc(a-r,b-r,r,0,pi/2);
+  outline.lineTo(-a+r,b);outline.absarc(-a+r,b-r,r,pi/2,pi);
+  outline.lineTo(-a,-b+r);outline.absarc(-a+r,-b+r,r,pi,pi*1.5);
+  const body=new T.ExtrudeGeometry(outline,{depth:.086,bevelSegments:3,bevelSize:.014,bevelThickness:.014,curveSegments:6});
+  const backing=new T.Mesh(body,new T.MeshStandardMaterial({color:0xb78332,metalness:.25,roughness:.36}));
+  backing.position.z=-.043;backing.castShadow=true;mount.add(backing);
+  const face=new T.ShapeGeometry(outline,12);
+  const {uv,position}=face.attributes;
+  for(let i=0;i<uv.count;i++){
+    uv.setXY(i,(17+(position.getX(i)/signW+.5)*1740)/1774,1-(51+(.5-position.getY(i)/signH)*680)/887);
+  }
+  const canvas=document.createElement('canvas');canvas.width=1774;canvas.height=887;
+  const ctx=canvas.getContext('2d');
+  // A legible face even on a slow connection during the very first journey.
+  ctx.fillStyle='#edbf67';ctx.fillRect(0,0,1774,887);ctx.fillStyle='#191712';ctx.textAlign='center';
+  ctx.font='italic 158px Georgia, serif';ctx.fillText('Welcome to',887,285);
+  ctx.font='bold 246px Georgia, serif';ctx.fillText('BRAVOVILLE',887,572,1610);
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+  const img=new Image();
+  img.onload=()=>{ctx.drawImage(img,0,0,1774,887);map.needsUpdate=true};
+  img.src=new URL('./textures/bravoville-gold.jpg',import.meta.url).href;
+  const front=new T.Mesh(face,new T.MeshBasicMaterial({map,toneMapped:false}));
+  front.position.z=.06;mount.add(front);
+  const silver=new T.MeshStandardMaterial({color:0xe4e9ef,roughness:.28,metalness:.28});
+  for(const x of [-2.2,2.2]){
+    const pole=new T.Mesh(new T.CylinderGeometry(.094,.094,signY+.24,20),silver);
+    pole.position.set(x,-signY/2,-.12);pole.castShadow=true;mount.add(pole);
+    const foot=new T.Mesh(new T.CylinderGeometry(.16,.18,.18,16),silver);
+    foot.position.set(x,.04-signY,-.12);mount.add(foot);
+  }
+}
 function district(g,T){
   if(g.bravoBlock)return;
   const root=new T.Group(),cube=new T.BoxGeometry(),batches=new Map();
@@ -31,67 +160,142 @@ function district(g,T){
     if(!batches.has(color))batches.set(color,[]);
     batches.get(color).push(new T.Matrix4().makeScale(w,h,d).setPosition(x,y,z));
   }
-  const curb=0xb9b2a1,white=0xf5ebce,ink=0x293345,red=0x8e302a;
-  box(17,-.28,0,66,.56,72,0x53535a,true);
-  box(-6,.06,0,4,.12,60,curb,true);
+  const curb=0xb9b2a1,white=0xf5ebce,ink=0x293345,red=0x994934;
+  fields(g,T,root);
+  // A through road running north-south and one street heading east.
+  // The distant roads are scenery. The invisible boundaries follow the paving.
+  box(17,-.55,0,50,1.1,60,null,true);
+  box(0,-.08,0,8,.16,520,0x53535a);
+  box(132,-.08,0,256,.16,8,0x53535a);
+  box(-5.1,.06,0,2.2,.12,56,curb,true);
   for(const s of [-1,1]){
-    box(24,.06,s*17,40,.12,26,curb,true);
-    for(let i=0;i<8;i++)box(0,.01,s*(6+i*3),.12,.02,1.3,white);
-    for(let i=0;i<6;i++)box(5.5,.012,s*(.57+i*.56),2,.024,.27,white);
-    box(0,8,s*26,18,16,.4,ink,true);
-    for(let j=0;j<3;j++)box(0,1.1+j*.3,s*25.76,14,.12,.08,j===1?white:red);
-  }
-  for(let i=0;i<11;i++)box(9+i*3,.01,0,1.4,.02,.12,white);
-  box(42,8,0,.4,16,14,ink,true);
-  const palette=[0xe9bd88,0xb7bdac,0xe0a295,0xebd8b7];
-  function house(x,z,dir,k){
-    const side=dir===0,h=13+k%3*3;
-    function part(u,y,v,w,b,d,c,solid){
-      box(x+(side?v:u),y,z+(side?u:v*dir),side?d:w,b,side?w:d,c,solid);
+    box(5.5,.06,s*16,3,.12,24,curb,true);
+    box(19,.06,s*10.75,24,.12,13.5,curb,true);
+    box(36,.06,s*5.5,10,.12,3,curb,true);
+    box(-4.08,.115,s*14,.16,.025,28,white);
+    box(4.08,.115,s*16,.16,.025,24,white);
+    box(22.5,.115,s*4.08,37,.025,.16,white);
+    for(let i=0;i<78;i++)box(0,.006,s*(6.5+i*3.2),.115,.012,1.35,white);
+    for(let i=0;i<6;i++)box(5.5,.007,s*(.57+i*.56),2,.014,.27,white);
+    box(-3.76,.006,s*65,.09,.012,130,white);
+    box(3.76,.006,s*67,.09,.012,126,white);
+    box(67,.006,s*3.76,126,.012,.09,white);
+    // Roadside guide posts recede into the distance without cutting the horizon.
+    for(let i=0;i<9;i++)for(const j of [-1,1]){
+      const u=28.6+10*i;
+      for(const [x,z] of [[4.56*j,u*s],...(s>0?[[u+13,4.56*j]]:[])]){
+        box(x,.39,z,.14,.88,.14,white);
+        box(x,.65,z,.15,.18,.15,ink);
+        box(x,.67,z,.155,.07,.155,0xf6bb51);
+      }
     }
-    part(0,h/2,-5,12,h,10,palette[k%4],true);
-    part(0,h,-5,12.3,.46,10.6,ink);
-    part(0,3.8,.12,12,.24,.34,white);
-    part(0,1.85,.02,11.98,3.7,.1,k===0?red:ink);
-    for(let u=-4.5;u<6;u+=3){
-      part(u,1.52,.11,2.38,2.8,.1,0x415968);
-      part(u,2.79,.18,2.4,.09,.07,0xf6cb78);
-      for(let y=5.6;y<h;y+=3){
-        part(u,y,.06,1.55,2,.16,white);
-        part(u,y,.16,1.29,1.78,.08,(k+u+y)%4<1?0xf6cb78:0x415968);
-        part(u,y,.22,.07,1.8,.05,white);
+    box(.4,31,s*28.5,15,68,1,null,true);
+    box(7.5,31,s*23,1,68,12,null,true);
+    box(19,31,s*17.65,24,68,1,null,true);
+    box(31.3,31,s*12.3,1,68,10.6,null,true);
+    box(36.5,31,s*7.5,10.6,68,1,null,true);
+  }
+  box(-6.7,31,0,1,68,58,null,true);
+  box(41.5,31,0,1,68,16,null,true);
+  for(let i=0;i<74;i++)box(9+i*3.2,.006,0,1.35,.012,.115,white);
+  // The opposite corner is one residential building with a recessed central door.
+  function house(left,w,dir,floors,plaster,shutter){
+    const h=3.7+floors*3.1,mid=left+w/2;
+    const front=(u,y,v,a,b,c,col)=>box(left+u,y,dir*(7-v),a,b,c,col);
+    const end=(u,y,v,a,b,c,col)=>box(left-v,y,dir*(7+u),c,b,a,col);
+    box(mid,h/2,dir*12,w,h,10,plaster,true);
+    box(mid,h+.12,dir*12,w+.35,.24,10.38,ink);
+    box(mid,h+.38,dir*12,w,.32,10,red);
+    for(let i=1.5;i<w;i+=8)box(left+i,h+1,dir*14,.74,1.14,.86,0xb38972);
+    for(const face of [front,end]){
+      if(face===end&&left!==7)continue;
+      const span=face===end?10:w;
+      face(span/2,.38,.07,span,.76,.14,0xa69d8c);
+      face(span/2,3.54,.12,span,.26,.26,white);
+      face(span/2,h-.27,.1,span,.28,.22,white);
+      const n=Math.round(span/3.3);
+      for(let i=0;i<n;i++){
+        const u=(i+.5)*span/n;
+        for(let j=0;j<=floors;j++){
+          const y=1.91+j*3.1;
+          if(!j&&face===front&&i===Math.floor(n/2)){
+            face(u,1.54,.09,2.24,2.92,.17,white);
+            face(u,1.48,.2,1.87,2.76,.1,0x503b30);
+            for(const q of [-1,1]){
+              face(u+q*.45,1.96,.26,.71,1.32,.06,0x303f46);
+              face(u+q*.13,1.2,.3,.04,.32,.05,0xf6cb78);
+            }
+            face(u,3.05,.47,2.5,.12,1.01,shutter);
+            continue;
+          }
+          face(u,y,.06,1.58,2.14,.15,white);
+          face(u,y,.15,1.32,1.9,.05,(i+2*j)%7===3?0xe7bd7d:0x415968);
+          face(u,y,.195,.065,1.9,.05,white);
+          face(u,y+.32,.195,1.32,.075,.05,white);
+          face(u,y-1.08,.16,1.8,.12,.34,white);
+          for(const q of [-1,1])face(u+q*1.04,y,.085,.45,2.02,.12,shutter);
+          if(j&&face===front&&i%3===1){
+            face(u,y-1.14,.48,2.74,.16,1.06,white);
+            face(u,y-.22,.97,2.7,.065,.06,ink);
+            for(let k=-5;k<=5;k++)face(u+k*.26,y-.65,.97,.04,.88,.04,ink);
+            for(const q of [-1,1])face(u+q*1.3,y-.22,.5,.055,.065,.93,ink);
+          }
+        }
       }
     }
   }
-  for(let i=0;i<3;i++){if(i>0)house(19+12*i,-7,1,i);house(13+12*i,7,-1,i+2)}
-  for(let i=-2;i<=2;i++)house(-8,12*i,0,i+5);
-  // Close the rear courtyards past the playable side street.
-  for(const side of [-1,1])box(19,7,side*22.2,24,14,10.4,0xc0ad98,true);
-  for(const z of [-5,5])for(const x of [14,23,34]){
+  house(7,24,1,3,0xe5bc89,0x466358);
+  house(25,6,-1,4,0xcac1ab,0x6a4843);
+  for(const z of [-5,5])for(const x of [14,23,30]){
     box(x,1.85,z,.13,3.7,.13,ink,true);
     box(x,3.87,z,.48,.5,.48,0xffdb94);
     box(x,4.2,z,.68,.16,.68,ink);
   }
-  function sign(label,x,y,z,w,h,angle,background){
-    const c=document.createElement('canvas');c.width=1024;c.height=160;
-    const ctx=c.getContext('2d');ctx.fillStyle=background;ctx.fillRect(0,0,1024,160);
-    ctx.strokeStyle=ctx.fillStyle='#ffefc5';ctx.lineWidth=5;ctx.strokeRect(8,8,1008,144);
-    ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 104px Georgia, serif';
-    ctx.fillText(label,512,83,960);
-    const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
-    const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}));
-    m.position.set(x,y,z);m.rotation.y=angle;root.add(m);
-  }
+  welcome(T,root);
   grande(g,T,root);
-  sign('GELDAUTOMAT',atm.pos[0]-X,2.44,atm.pos[1]-Z+.05,1.1,.24,0,'#b41720');
-  sign('BRAVOVILLE',-7.72,3.1,0,7,1,pi/2,'#192d47');
-  sign('BRAVOVILLE',41.72,3,0,8,1.3,-pi/2,'#192d47');
   for(const [color,list] of batches){
     const mesh=new T.InstancedMesh(cube,new T.MeshStandardMaterial({color}),list.length);
     list.forEach((m,i)=>mesh.setMatrixAt(i,m));mesh.receiveShadow=true;root.add(mesh);
   }
   g.scene.add(root);g.bravoBlock=root;
 }
+// Weather is generated around the camera, including whenever a door is open.
+// Keep the full set of particles for simulation, but put the covered ones
+// beyond the current draw range. The street stays wet even from indoors.
+export function shelter(g){
+  if(!g.bravoBlock?.visible)return;
+  const fx=g.weatherFx;
+  if(fx.rain.visible)outsideRoof(fx.rain.geometry,fx.rainPos,2);
+  if(fx.snow.visible)outsideRoof(fx.snow.geometry,fx.snowPos,1);
+}
+function outsideRoof(geometry,points,vertices){
+  const stride=vertices*3;
+  let end=geometry.drawRange.count*3;
+  for(let i=0;i<end;){
+    const x=points[i]-X,z=points[i+2]-Z;
+    // Allow for slanted rain (the upper end can be 27.5 cm upwind).
+    if(x>=6.96&&x<=25.04+(vertices===2?.28:0)&&z>=-17.04&&z<=-6.96&&points[i+1]<17.72){
+      end-=stride;
+      for(let j=0;j<stride;j++){
+        const a=points[i+j];points[i+j]=points[end+j];points[end+j]=a;
+      }
+    }else i+=stride;
+  }
+  geometry.setDrawRange(0,end/3);
+}
+
+// A knockout must preserve the return address. Use the normal revive/cleanup
+// path with a local spawn, leaving new games and the menu at the Fox Bar.
+export function respawn(g){
+  if(!here(g.player.pos))return g.placeAtSpawn();
+  const spawn=g.spawn,home=g.cabHome;
+  g.spawn={x:X+5.52,y:.14,z:Z-5.3,facing:pi*.75};
+  try{g.placeAtSpawn()}finally{g.spawn=spawn;g.cabHome=home}
+}
+export function localDrop(p){
+  return [X+1,0,Z+(p.z>=Z?-12:12)];
+}
+
 export function map(g){
   const away=here(g.player.pos);
   document.body.classList.toggle('cab-away',away);
@@ -143,7 +347,7 @@ export function key(g,k){
 }
 function start(g,T,end,label){
   district(g,T);
-  const title=document.createElement('div');title.id='cab-title';title.textContent=label;
+  const title=document.createElement('div');title.id='cab-title';title.textContent=end===stop?'':label;
   title.style.opacity='0';document.body.append(title);
   const from=g.dispatch.target,side=end===stop?-1:1;
   const hero=g.avatar.root,prefix=hero.getObjectByName('mixamorigHips')?'mixamorig':'';
@@ -174,26 +378,47 @@ function arrive(g,k){
   k.arrived=true;
   const p=k.end;
   point(k.out,p,k.side*1.65,.06,-.55);
-  g.player.teleport(k.out.x,k.out.y,k.out.z,false);
+  g.player.freeFly=false;
+  g.player.teleport(k.out.x,k.out.y,k.out.z);
   g.player.facing=Math.atan2(p.dx,p.dz)+k.side*pi/2;
   g.cam.yaw=g.player.facing+pi;g.cam.pitch=.18;
 }
+// The inbound ride has an extra establishing shot. Share the same door,
+// sound and passenger clock with all other rides once the taxi brakes.
+const revealSeconds=2.75;
+const doorTime=k=>k.time-(k.end===stop?revealSeconds:0);
+function welcomeCamera(g,k,dist){
+  const {pos,look}=g.cam.fixed,cam=g.cam.camera;
+  const pan=ease((k.time-2.57)/2.75),focus=ease((k.time-3.28)/2.22);
+  const dolly=ease((k.time-1.54)/1.8);
+  const halfWidth=Math.tan((cam.fov||60)*pi/360)*(cam.aspect||1);
+  const distance=Math.max(3.88,signW*.60/halfWidth)+.38*dolly;
+  // Start squarely on the lettering, then reveal the approaching cab on the right.
+  pos.set(X+signX+distance+(3.4-signX-distance)*pan,2.18+.16*dolly-.69*pan,Z-.48+.43*dolly-2.8*pan);
+  look.set(X+signX+(-1.4-signX)*focus,signY-.12-1.37*focus,Z+.48*focus+Math.min(dist,2)*pan*(1-focus));
+}
 export function tick(g,dt){
-  const k=g.cabTrip,t=k.time+=dt;
-  if(t>=1.55&&!k.arrived)arrive(g,k);
+  const k=g.cabTrip;
+  k.time+=dt;
+  const t=doorTime(k),inbound=k.end===stop;
+  if(k.time>=1.55&&!k.arrived)arrive(g,k);
   const p=k.arrived?k.end:k.from,a=Math.atan2(p.dx,p.dz);
-  const approach=clamp((2.95-t)/1.4),depart=clamp((t-4.45)/1.25);
-  const dist=k.arrived?-Math.min(11,p.path?.[0]?.travel??p.travel)*approach**2+12*depart**2:3.1*t*t;
-  const speed=k.arrived?15*approach+19*depart:6.2*t;
+  const braking=inbound?1.4+revealSeconds:1.4;
+  const travel=inbound?25:Math.min(11,p.path?.[0]?.travel??p.travel);
+  const approach=clamp((2.95-t)/braking),depart=clamp((t-4.45)/1.25);
+  const dist=k.arrived?-travel*approach**2+12*depart**2:3.1*k.time*k.time;
+  const speed=k.arrived?2*travel/braking*approach+19.2*depart:6.2*k.time;
   g.taxi.place(p.x+p.dx*dist,p.z+p.dz*dist,a,speed);
   const fixed=g.cam.fixed;
   if(!k.arrived){
     point(fixed.pos,p,0,1.32,dist-.98);point(fixed.look,p,0,1.17,dist+6);
+  }else if(inbound&&t<2.95){
+    welcomeCamera(g,k,-dist);
   }else{
     point(fixed.pos,p,k.side*(p===stop?5.4:3.35),1.65,2.85+1.4*depart);
     point(fixed.look,p,k.side*(.6+depart),1,.38*dist*(1-depart)-.48);
   }
-  k.title.style.opacity=String(ease((t-1.04)/.4)-ease((t-1.72)/.42));
+  k.title.style.opacity=String(ease((k.time-1.04)/.4)-ease((k.time-1.64)/.36));
   if(t>=2.95&&t-dt<2.95)g.sound.play('carDoor');
   if(t>=4.39&&t-dt<4.39)g.sound.play('carDoor');
   g.cabDoor.visible=t>=2.95&&t<4.4;
@@ -201,7 +426,7 @@ export function tick(g,dt){
   if(t>=5.7)finish(g);
 }
 export function draw(g){
-  const k=g.cabTrip,t=k.time,hero=g.avatar.root;
+  const k=g.cabTrip,t=doorTime(k),hero=g.avatar.root;
   if(t<3.19)return g.renderer.render(g.scene,g.cam.camera);
   const u=ease((t-3.19)/1.09),bend=1-ease((t-3.31)/.62),step=Math.sin(2*pi*u);
   k.pos.copy(hero.position);k.rot.copy(hero.quaternion);
@@ -497,7 +722,11 @@ export function update(g,dt){
   const near=here(p);
   g.bravoBlock.visible=near;
   for(const lamp of r.lights)lamp.visible=near;
-  if(!near)return;
+  if(!near){g.atCountryEdge=false;return}
+  const atEdge=Math.abs(p.z-Z)>26.8||p.x-X>39.8;
+  if(atEdge&&!g.atCountryEdge&&!g.cabTrip)g.ui.toast('Rückfahrt nur per Taxi · Flipphone benutzen');
+  if(!atEdge&&Math.abs(p.z-Z)<24&&p.x-X<37)g.atCountryEdge=false;
+  else if(atEdge)g.atCountryEdge=true;
   if(!r.captured&&g.renderer.isWebGLRenderer){
     const T=r.T,target=new T.WebGLCubeRenderTarget(g.mobile?64:128);
     const eye=new T.CubeCamera(.08,36,target);eye.position.set(X+14.5,2.34,Z-11.35);

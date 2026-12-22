@@ -37,6 +37,16 @@ export function installBravo(src){
 // Also upgrade an already composed Pages build without reapplying the taxi hooks.
 export function installGrandeGuests(src){
   const edits=[
+    ['this.weatherFx.update(this.weather.now,this.cam.camera.position,this.inside<0&&this.mode!=="title",t,A);',
+     'this.weatherFx.update(this.weather.now,this.cam.camera.position,this.inside<0&&this.mode!=="title",t,A);Bravo.shelter(this);'],
+    ['rain:this.weatherFx.rainLevel(this.inside<0)', 'rain:this.weatherFx.rainLevel(this.inside<0&&!Bravo.inGrande(this))'],
+    ['if(l==="respawn")this.placeAtSpawn()', 'if(l==="respawn")Bravo.respawn(this)'],
+    ['o=(n.length?n:i)[Math.floor(Math.random()*(n.length?n:i).length)]',
+     'o=Bravo.here(s.pos)?Bravo.localDrop(s.pos):(n.length?n:i)[Math.floor(Math.random()*(n.length?n:i).length)]'],
+    ['.find(m=>m.id===this.ponyRide&&m.fx&2048&&!m.dead)',
+     '.find(m=>m.id===this.ponyRide&&m.fx&2048&&!m.dead&&Bravo.here(m.feet)===Bravo.here(this.player.pos))'],
+    ['if(this.overlay.visible&&this.mode==="playing"){if(t==="F5")',
+     'if(this.overlay.visible&&this.mode==="playing"&&!Bravo.here(this.player.pos)){if(t==="F5")'],
     ['Bravo.service(this,t,n6,z0,K7,ip)', 'Bravo.service(this,t,n6,z0,K7,ip,bd,ns.browsing.customers,pr)'],
     ['uh.find(t=>t.model===a)?.name??ya.list', 'uh.find(t=>t.model===a)?.name??ns.browsing.customers.find(t=>t[0]===a)?.[1].split(" ")[0]??ya.list'],
     ['uh.find(t=>t.model===a)?.height??ya.list', 'uh.find(t=>t.model===a)?.height??ns.browsing.customers.find(t=>t[0]===a)?.[2]??ya.list'],
@@ -44,7 +54,7 @@ export function installGrandeGuests(src){
   ];
   for(const [old,next] of edits){
     if(src.includes(next))continue;
-    if(src.split(old).length!==2)throw Error('Grande roster hook changed: '+old);
+    if(src.split(old).length!==2)throw Error('Bravoville hook changed: '+old);
     src=src.replace(old,()=>next);
   }
   return src;

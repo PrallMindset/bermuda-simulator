@@ -6,20 +6,20 @@ registerHooks({load(url,ctx,next){
   const src=String(next(url,ctx).source);
   const start=src.indexOf('const Vf=new URLSearchParams(location.search),SX=');
   if(start<0)throw Error('Game entry changed');
-  return {format:'module',shortCircuit:true,source:src.slice(0,start)+';export {K7 as T,Kj,Xj,uY,nX,i6,wu,lV,aV,xY,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT,ns,pr}'};
+  return {format:'module',shortCircuit:true,source:src.slice(0,start)+';export {K7 as T,Kj,Xj,uY,nX,i6,wu,FK,lV,aV,xY,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT,ns,pr}'};
 }});
 const noop=()=>{},el=()=>({children:[],dataset:{},style:{},relList:{supports:()=>true},addEventListener:noop,append(...x){this.children.push(...x)},insertAdjacentHTML:noop,replaceChildren(){this.children=[]},remove:noop,classList:{toggle:noop,remove:noop,add:noop},getContext:()=>new Proxy({measureText:()=>({width:75}),createRadialGradient:()=>({addColorStop:noop}),createLinearGradient:()=>({addColorStop:noop})},{get:(o,k)=>o[k]??noop})});
 const ids={};globalThis.document={body:el(),createElement:el,getElementById:k=>ids[k]??=el(),addEventListener:noop,querySelectorAll:()=>[]};
 globalThis.Image=class {async decode(){} addEventListener(){}};
 globalThis.window=globalThis;globalThis.location=new URL('http://localhost/');globalThis.addEventListener=noop;globalThis.self=globalThis;
-const {T,Kj,Xj,uY,nX,i6,wu,lV,aV,xY,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT,ns,pr}=await import('../assets/bermuda-game.js');
+const {T,Kj,Xj,uY,nX,i6,wu,FK,lV,aV,xY,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT,ns,pr}=await import('../assets/bermuda-game.js');
 await Kj();const physics=new Xj();const player=new uY(physics);const taxi=new i6(physics);
 console.log('READY',taxi.group.children.length)
 import assert from 'node:assert/strict';
 document.querySelector=()=>null;
 document.createElementNS=el;
 const scene=new T.Scene();scene.add(taxi.group);
-const dispatch=new nX(),g=Object.assign(Object.create(wu.prototype),{doorT:-1,pcGame:{},pong:{},inv:{stash:{}},physics,player,taxi,scene,dispatch,avatar:{root:new T.Group()},cam:{camera:new T.PerspectiveCamera(),snap:noop},input:{holdA:noop},ui:{toast:console.log,showTaxi:noop},renderer:{render(){scene.updateMatrixWorld()}},sound:{voice:noop,play:noop},opts:{test:true},mode:'playing',spawn:{x:0,z:0},ride:{car:-1},duel:{fighter:{}},inside:-1,asking:-1,atmOpen:-1,casinoOpen:-1});
+const dispatch=new nX(),g=Object.assign(Object.create(wu.prototype),{doorT:-1,pcGame:{},pong:{},inv:{stash:{}},physics,player,taxi,scene,dispatch,avatar:{root:new T.Group()},cam:{camera:new T.PerspectiveCamera(60,16/9,.05,600),snap:noop},input:{holdA:noop},ui:{toast:console.log,showTaxi:noop},renderer:{render(){scene.updateMatrixWorld()}},sound:{voice:noop,play:noop},opts:{test:true},mode:'playing',spawn:{x:0,z:0},ride:{car:-1},duel:{fighter:{}},inside:-1,asking:-1,atmOpen:-1,casinoOpen:-1});
 g.atms=new lV([{id:'city',pos:[20,20],facing:0}],()=>0,noop);
 Bravo.addAtm(g,lV,null);
 scene.add(g.atms.group);
@@ -42,9 +42,30 @@ for(let round=0;round<2;round++){
  console.log(ids['cab-routes'].children.map(x=>x.textContent));
  if(!round){Bravo.key(g,'PadUp');Bravo.key(g,'PadY')}else ids['cab-routes'].children[0].onclick();
  assert.ok(g.cabTrip);
- for(let i=0;i<345&&g.cabTrip;i++){
-  g.stepBar();physics.step();if(g.cabTrip&&i%5===0)Bravo.draw(g);
+ let seen=false,exited=false,arrivalTime=0;
+ for(let i=0;i<(round?345:512)&&g.cabTrip;i++){
+  g.stepBar();physics.step();arrivalTime+=1/60;
+  if(g.cabTrip&&i%5===0)Bravo.draw(g);
+  if(!round&&i===134){
+   assert.equal(Number(g.cabTrip.title.style.opacity),0);
+   const face=g.bravoBlock.getObjectByName('Welcome to Bravoville').children[1];
+   face.updateWorldMatrix(true,false);
+   const cam=new T.PerspectiveCamera(60,16/9,.05,600);
+   cam.position.copy(g.cam.fixed.pos);cam.lookAt(g.cam.fixed.look);cam.updateMatrixWorld();
+   const pos=face.geometry.attributes.position;
+   let width=0;
+   for(let j=0;j<pos.count;j++){
+    const p=new T.Vector3().fromBufferAttribute(pos,j).applyMatrix4(face.matrixWorld).project(cam);
+    assert.ok(Math.abs(p.x)<1&&Math.abs(p.y)<1&&p.z<1&&p.z>-1,'full sign in shot');
+    width=Math.max(width,Math.abs(p.x));
+   }
+   assert.ok(width>.6&&taxi.speed>0&&!g.cabDoor.visible);
+   seen=true;
+  }
+  if(g.cabDoor.visible){assert.equal(taxi.speed,0);exited=true}
  }
+ assert.ok(exited&&(round?arrivalTime<5.8:seen&&arrivalTime>8));
+ assert.equal(Bravo.here(player.safe),!round);
  assert.equal(g.cabTrip,null);assert.equal(taxi.group.visible,false);assert.equal(dispatch.target,null);assert.equal(g.taxiOpen,false);assert.equal(taxi.collider.translation().y,-500);
  for(let j=0;j<90;j++){player.step(Gx(),0);physics.step()}
  console.log(player.pos,player.grounded,g.busy);
@@ -54,6 +75,52 @@ for(let round=0;round<2;round++){
    dispatch.step(16);taxi.sync(dispatch);console.log('Door',g.taxiDoorNear());assert.ok(g.taxiDoorNear()>=0);
  }
 }
+// Fields are visible across the T but unreachable, even at sprint speed.
+const sign=scene.getObjectByName('Welcome to Bravoville');
+assert.ok(scene.getObjectByName('Bravoville · Wiesen'));
+assert.ok(sign&&sign.position.x<-6&&Math.abs(sign.position.z)<.1);
+for(const [x,z,dx,dz,limit] of [
+ [0,23,0,1,28],[0,-23,0,-1,28],[36,0,1,0,41],[-2,1,-1,0,6.2],
+ [3,20,1,0,7],[3,-20,1,0,7],[35,2,0,1,7],[35,-2,0,-1,7],
+ [15,1,0,1,7]
+]){
+ player.teleport(1600+x,.16,1600+z);physics.step();
+ const inp=Gx();inp.moveX=dx;inp.moveY=-dz;inp.sprint=true;
+ for(let i=0;i<130;i++){player.step(inp,0);physics.step()}
+ const actual=dx*(player.pos.x-1600)+dz*(player.pos.z-1600);
+ assert.ok(Bravo.here(player.pos)&&actual<limit&&actual>=limit-.95,'edge '+[x,z,limit,actual]);
+}
+const address=g.cabHome={x:22,z:5,dx:1,dz:0,travel:28},originalSpawn=g.spawn;
+g.gifts=[];g.avatar.resetVodka=noop;g.duel.fighter.reset=noop;g.ui.setKo=noop;
+g.pong.stop=g.pcGame.stop=g.closeAsk=g.closeCode=g.stopFly=noop;
+Bravo.respawn(g);physics.step();
+assert.ok(Bravo.here(player.pos)&&Bravo.here(player.safe));
+assert.equal(g.cabHome,address);assert.equal(g.spawn,originalSpawn);
+Object.assign(g,{ponyPhase:'tunnel',ponyT:2,ponyFrom:new T.Vector3(),ponyUp:new T.Vector3(),ponyAt:new T.Vector3(),groundAt:()=>0});
+g.stepPony(1/60);
+assert.equal(g.ponyPhase,'drop');assert.ok(Bravo.here(player.pos));
+g.ponyPhase='';
+console.log('PASS three road ends, field edges, opposite house, local knockout and pony landing');
+
+// Test the actual weather generator, including wind, both doors and the street.
+const weather=g.weatherFx=new FK({sky:{setWeather:noop},sunLight:new T.DirectionalLight(),ambient:new T.HemisphereLight(),fog:new T.Fog(0xddddff,56,180)});
+for(const kind of ['rain','storm','snow']){
+ for(const [x,z] of [[1614,1589],[1608.5,1593.3],[1606.8,1591.5],[1602,1598]]){
+  const pos=new T.Vector3(x,1.8,z);
+  for(let i=0;i<8;i++){
+   weather.update({kind,cloud:100,strength:1,wind:40},pos,true,i===0?4:1/60);
+   Bravo.shelter(g);
+   const mesh=kind==='snow'?weather.snow:weather.rain;
+   const {count}=mesh.geometry.drawRange,xyz=mesh.geometry.attributes.position.array;
+   assert.ok(count>100,'weather still visible outside');
+   for(let j=0;j<count*3;j+=3){
+    assert.ok(xyz[j]<1607||xyz[j]>1625||xyz[j+2]<1583||xyz[j+2]>1593||xyz[j+1]>=17.72,'precipitation beneath Grande roof');
+   }
+  }
+ }
+}
+console.log('PASS dry Bravo Grande, wet street in rain, wind, thunderstorm and snow');
+
 for(const [x,z,dx,dz,n] of [[1.57,1.9,0,-1,133],[-1.95,-1.57,1,0,133],[2,-3.64,1,0,345],[9,-3.64,0,-1,55]]){
  player.teleport(1607+x,.18,1593+z,false);physics.step();
  const inp=Gx();for(let i=0;i<15;i++){player.step(inp,0);physics.step()}
