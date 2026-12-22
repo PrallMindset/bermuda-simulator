@@ -430,7 +430,7 @@ function grande(g,T,root){
     b(x,.77,z,1.53,.056,.8,coal,'satin');c(x,.38,z,.087,.76,.087,black);b(x,.03,z,.64,.04,.52,black);
     solid(x,.42,z,1.55,.84,1.72);
     for(const d of [-1,1])for(const s of [-1,1]){
-      chair(x+s*.41,z+d*.68,false,d);wine(x+s*.27,.8,z+d*.13);
+      chair(x+s*.41,z+d*.68,false,d);if(x===13.8&&z===-5.3&&s===1)continue;wine(x+s*.27,.8,z+d*.13);
       b(x+s*.53,.805,z+d*.26,.25,.012,.12,wall);
     }
     c(x,.852,z,.093,.104,.093,bulb,'lit');
@@ -516,6 +516,37 @@ export function marlon(g,dt,Regular,activate){
     activate('marlon');
     actor.load().catch(error=>console.warn('Bravo Grande: Marlon',error));
   }
+  if(visible&&actor.ready&&!actor.knock.active){
+    const src=actor.src,p=src.pos,q=g.player.pos;
+    const talk=g.serving?.free&&g.serving.time<2.5;
+    const walk=!talk&&Math.hypot(p.x-q.x,p.z-q.z)>1.55&&g.mode==='playing';
+    Object.assign(src.prev,p);
+    let stepping=false;
+    if(talk&&g.mode==='playing'){
+      // Step into reach instead of stretching either arm beyond its length.
+      actor.returnPoint??={x:p.x,z:p.z};
+      const d=Math.hypot(q.x-p.x,q.z-p.z);
+      if(d>.99){
+        const step=Math.min(d-.99,Math.min(dt,.1)*.84);
+        p.x+=(q.x-p.x)*step/d;p.z+=(q.z-p.z)*step/d;
+        stepping=true;
+      }
+    }
+    if(walk&&actor.returnPoint){
+      const {x,z}=actor.returnPoint;
+      const d=Math.hypot(x-p.x,z-p.z);
+      const f=Math.min(1,Math.min(.1,dt)*.78/Math.max(.001,d));
+      src.facing=Math.atan2(x-p.x,z-p.z);
+      p.x+=(x-p.x)*f;p.z+=(z-p.z)*f;
+      if(f===1)actor.returnPoint=null;
+    }else if(walk){
+      actor.phase=(actor.phase||0)+Math.min(.1,dt)*.46;
+      const a=actor.phase;
+      p.x=X+9.56+.36*Math.sin(a);p.z=Z-10.95-1.7*Math.cos(a);
+      src.facing=Math.atan2(.36*Math.cos(a),1.7*Math.sin(a));
+    }else src.facing=Math.atan2(q.x-p.x,q.z-p.z);
+    src.speed=(walk||stepping) ? .78 : 0;src.state=(walk||stepping)?'walk':'idle';
+  }
   actor.update(dt,visible&&actor.avatar.current==='marlon',0);
 }
 
@@ -565,4 +596,397 @@ export function clubMusic(g,gesture=false){
       if(seq===m.seq){m.audio.pause();m.audio.currentTime=0}
     }).catch(()=>{if(seq===m.seq)m.primed=false});
   }
+}
+
+// name, euros, alcohol units, animation seconds, vector artwork
+const drinks=[
+ ['Wein',8,3,3.2,'<path fill="#fffaf0" d="M22 5H42L46 24Q46 35 33 37V53L43 57H21L31 53V37Q18 35 18 24Z"/><path fill="#f3bc47" d="M19 22Q32 26 45 22Q45 35 32 35T19 22Z"/>'],
+ ['Negroni',12,5,3,'<path fill="#fae8cc" d="M10 15H54L51 53H13Z"/><path fill="#cc381c" d="M12 24H52L49 48H15Z"/><path fill="#ffb28e" d="M18 29L30 25L34 37L22 41Z"/><path fill="#ff9525" d="M32 6A15 15 0 0 1 54 26Z"/><path d="M43 16L48 7M43 16L55 15"/>'],
+ ['Espresso',3,0,1.8,'<ellipse cx="31" cy="49" rx="26" ry="5" fill="#e1bd80"/><circle cx="49" cy="33" r="8" fill="none"/><path fill="#fff9ee" d="M11 24H48Q48 48 30 48T11 24Z"/><ellipse cx="29.5" cy="24" rx="18.5" ry="5" fill="#68321b"/><path fill="none" d="M25 15Q19 11 26 6M34 14Q28 9 35 4"/>'],
+ ['Swani',10,6,3.6,'<path fill="#fff6de" d="M9 18H52L48 55H13Z"/><path fill="#efd05c" d="M12 25H50L46 50H15Z"/><path fill="#91bd30" d="M11 16A14 14 0 0 0 36 27Z"/><path d="M33 35L52 4M39 35L57 9"/><path fill="#fff4c9" d="M21 31L31 34L28 44L18 41Z"/>'],
+ ['Bier',5,3,4,'<rect x="36" y="21" width="21" height="24" rx="8" fill="none" stroke-width="5"/><path fill="#efa11c" d="M10 14H44V55H10Z"/><path fill="#fff9e6" d="M10 27Q4 20 9 13Q10 7 19 9Q26 2 34 9Q49 6 46 21H22Q21 33 16 32Z"/><path d="M22 36V49M33 27V49" stroke="#ffe592" stroke-width="4"/>'],
+ ['Aperol Sour',11,4,3.55,'<path fill="#fff3dc" d="M5 16H59Q54 33 34 35V53L45 57H19L30 53V35Q10 33 5 16Z"/><path fill="#f56618" d="M8 20H56Q48 33 32 33T8 20Z"/><ellipse cx="32" cy="17" rx="26" ry="5" fill="#fff9ee"/><path d="M40 17Q44 3 55 9T51 24" fill="none" stroke="#fd8a15" stroke-width="5"/>']
+];
+export function station(g){
+ if(!inGrande(g)||g.mode!=='playing'||g.busy||g.player.skating||g.player.flying||g.duel.fighter?.busy||g.avatar.sitting||g.avatar.gone)return '';
+ const {x,z}=g.player.pos,a=g.grandeRegular;
+ if(a?.group.visible&&!a.knock.active&&Math.hypot(x-a.src.pos.x,z-a.src.pos.z)<1.55)return 'marlon';
+ return x>X+10.5&&x<X+18.65&&z>Z-12.1&&z<Z-10.87?'bar':'';
+}
+export function nextDrink(g){g.selectionGrande=((g.selectionGrande||0)+1)%drinks.length}
+export function order(g,i=g.selectionGrande||0){
+ const place=station(g);
+ if(!place||g.serving||g.drinkLock>0||g.avatar.drinkT>0||g.smokes?.smoking||g.avatar.armed)return;
+ const free=place==='marlon';
+ if(free){
+  const p=g.grandeRegular.src.pos;
+  g.player.facing=Math.atan2(p.x-g.player.pos.x,p.z-g.player.pos.z);
+  i=0;
+ }
+ const [name,price,units,len]=drinks[i];
+ if(units&&g.alcohol.full)return g.ui.toast('Pegel voll!');
+ if(!free&&!g.wallet.pay(price))return g.ui.toast('Zu wenig Geld');
+ g.serving={i,time:0,len,free};
+ g.drinkLock=len+(free?2.5:0);
+ g.ui.toast(free?'Marlon · Geht aufs Haus!':name+'  −'+price+' €');
+}
+function panel(g){
+ const place=g.serving?'':station(g);
+ const key=place+(g.selectionGrande||0);
+ if(g.grandeKey===key)return;
+ g.grandeKey=key;
+ g.grandePanel?.remove();g.grandePanel=null;
+ if(!place)return;
+ const box=g.grandePanel=document.createElement('div');
+ box.style.cssText='position:fixed;bottom:6%;left:50%;transform:translateX(-50%);z-index:42;background:#29171aed;color:#ffe9ba;text-align:center;padding:11px 12px;border:1px solid #dcb06c;border-radius:12px;font:700 12px Arial;white-space:nowrap;box-shadow:0 6px 25px #0005';
+ box.innerHTML='<div style="font: bold 16px Georgia;letter-spacing:3px;margin-bottom:8px">'+(place==='bar'?'★ BRAVO GRANDE ★':'MARLON')+'</div>';
+ drinks.forEach(([name,price,,,art],i)=>{
+  if(place==='marlon'&&i)return;
+  const btn=document.createElement('button'),active=place==='marlon'||i===(g.selectionGrande||0);
+  btn.style.cssText='cursor:pointer;vertical-align:middle;border:0;border-radius:6px;padding:4px 0;font:700 clamp(10px,2.4vw,14px) Arial;white-space:normal;min-height:84px;width:'+(place==='bar'?'min(15vw,98px)':'210px')+';background:'+(active?'#ffdf95;color:#391b18':'transparent;color:#ffeaca');
+  btn.innerHTML='<svg style="display:block;margin:auto;width:min(11vw,52px)" viewBox="0 0 64 64" stroke="#301c17" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">'+art+'</svg>'+(place==='bar'?name+'<br>'+price+' €':'E / Y · Gratisglas einschenken');
+  btn.onpointerdown=e=>e.stopPropagation();
+  btn.onclick=()=>{if(station(g)===place){g.selectionGrande=i;order(g,i)}};
+  box.append(btn);
+ });
+ if(place==='bar')box.insertAdjacentHTML('beforeend','<div style="margin-top:8px">Q / X　Auswahl　　 E / Y　Bestellen</div>');
+ document.body.append(box);
+}
+
+// All dimensions in metres around the centre of the grip.
+function glass(T,i){
+ const obj=new T.Group();
+ const part=(r,b,h,y,color,opacity=1,x=0,z=0)=>{
+  const mesh=new T.Mesh(new T.CylinderGeometry(r,b,h,24),new T.MeshStandardMaterial({color,roughness:.27,transparent:opacity<1,opacity,depthWrite:opacity===1}));
+  obj.add(mesh);mesh.position.set(x,y,z);return mesh;
+ };
+ const clear=0xf5ffff;
+ if(i==='stream'){part(.005,.004,1,0,0xffdd85,.9);return obj}
+ if(i==='bottle'){
+  const dark=0x151515;
+  part(.054,.052,.21,-.055,dark);part(.019,.054,.108,.104,dark);
+  part(.018,.019,.082,.199,dark);part(.021,.021,.015,.24,dark);
+  part(.019,.021,.054,.20,0xfa6b09);
+  for(const s of [-1,1]){
+   const label=new T.Mesh(new T.SphereGeometry(1,24,12),new T.MeshBasicMaterial({color:0xff7816}));
+   label.scale.set(.045,.026,.016);label.position.set(0,-.093,s*.045);obj.add(label);
+   for(let j=-4;j<=4;j++)part(.002,.002,.009,-.092,0x391805,1,j*.007,s*(.062-j*j*.00031));
+  }
+  return obj;
+ }
+ if(i===5){
+  part(.005,.005,.107,-.01,clear,.89);part(.045,.044,.006,-.066,clear,.87);
+  part(.078,.008,.057,.068,clear,.45);
+  part(.069,.008,.048,.067,0xff560f);
+  part(.074,.068,.011,.094,0xfff3cf);
+  const twist=new T.Mesh(new T.TorusGeometry(.026,.006,8,18,4.6),new T.MeshStandardMaterial({color:0xff8500}));
+  twist.position.set(.048,.102,.008);twist.rotation.z=-1.2;obj.add(twist);
+ }else if(i===0){
+  part(.042,.004,.063,.032,clear,.36);part(.034,.042,.071,.099,clear,.32);
+  part(.004,.004,.087,-.043,clear,.83);part(.04,.04,.005,-.087,clear,.78);
+  obj.fill=part(.039,.004,.065,.033,0xffcd61,.93);
+ }else{
+  const h=[0,.106,.064,.125,.177][i],r=i===2?.038:.05;
+  part(r,r*.87,h,0,i===2?clear:0xe9ffff,i===2?1:.3);
+  part(r*.93,r*.83,h*.79,-.004,[0,0xe73209,0x55220a,0xffda49,0xe98e0e][i]);
+  part(r*.88,r*.88,.007,-h/2,clear,.7);
+  if(i===4)part(.048,.047,.027,.073,0xfff1cc);
+  if(i===2||i===4){
+   const handle=new T.Mesh(new T.TorusGeometry(h*.29,.007,8,24),new T.MeshStandardMaterial({color:clear}));
+   handle.position.x=r;handle.scale.x=.64;obj.add(handle);
+   if(i===2)part(.032,.032,.004,.033,0x653114);
+  }else{
+   for(let j=0;j<3;j++){
+    const ice=new T.Mesh(new T.BoxGeometry(.032,.031,.03),new T.MeshBasicMaterial({color:clear,transparent:true,opacity:.72}));
+    ice.rotation.set(.3,j,.23);ice.position.set(.026*Math.sin(j*2),h*.34,.026*Math.cos(j*2));obj.add(ice);
+   }
+   part(.032,.032,.009,h*.48,i===3?0x93d525:0xff8711,1,.031).rotation.x=pi/2;
+   if(i===3)for(const d of [-1,1])part(.003,.003,.138,.07,clear,1,-.018,d*.009).rotation.z=.22;
+  }
+ }
+ return obj;
+}
+export function restore(a){
+ if(a.barBones){for(const [bone,q] of a.barBones)bone.quaternion.copy(q);a.barBones.length=0}
+ if(a.barProps)for(const obj of a.barProps.values())obj.visible=false;
+}
+function prop(a,T,i){
+ a.barProps??=new Map();
+ if(!a.barProps.has(i)){
+  const obj=glass(T,i);a.root.add(obj);a.barProps.set(i,obj);
+ }
+ const obj=a.barProps.get(i);obj.visible=true;return obj;
+}
+// Establish the socket in bone coordinates, then solve the arm backwards
+// from the desired rim position. Keep the same contact even at full reach.
+// These rigs have one rigid bone per hand. Build a reusable finger bend
+// in bind space. Only the distal section wraps around the glass. The
+// original geometry and other instances of this character stay untouched.
+function releaseBend(rig,key){
+ const old=rig[key];
+ if(!old)return;
+ for(const {attr,indices,rest} of old.parts){
+  indices.forEach((n,j)=>attr.setXYZ(n,...rest[j]));
+  attr.needsUpdate=true;
+ }
+ rig[key]=null;
+}
+function bend(rig,T,hand,grip,i,left){
+ const key=left?'curlL':'curlR';
+ if(rig[key]?.id===i)return;
+ releaseBend(rig,key);
+ grip.barCache??=new Map();
+ if(grip.barCache.has(i)){
+  const parts=grip.barCache.get(i);
+  for(const {attr,indices,dest} of parts){
+   indices.forEach((n,j)=>attr.setXYZ(n,...dest[j]));
+   attr.needsUpdate=true;
+  }
+  rig[key]={id:i,parts};
+  return;
+ }
+ const parts=[],scale=hand.getWorldScale(new T.Vector3()).x;
+ const support=grip.bar[i],inv=hand.matrixWorld.clone().invert(),up=new T.Vector3(0,1,0).applyQuaternion(grip.q);
+ const radius=i==='bottle'?.055:[.027,.051,.039,.051,.051,.026][i];
+ rig.model.traverse(o=>{
+  if(!o.isSkinnedMesh)return;
+  const ix=o.skeleton.bones.indexOf(hand);
+  if(ix<0)return;
+  const {skinIndex:S,skinWeight:W,position:P}=o.geometry.attributes;
+  const indices=[],rest=[],dest=[];
+  const intoBind=new T.Matrix3().setFromMatrix4(o.skeleton.boneInverses[ix].clone().multiply(o.bindMatrix).invert());
+  const v=new T.Vector3(),p=new T.Vector3(),d=new T.Vector3();
+  for(let n=0;n<P.count;n++){
+   let weight=0;
+   for(let j=0;j<4;j++)if(S.getComponent(n,j)===ix)weight+=W.getComponent(n,j);
+   if(weight<.85)continue;
+   p.fromBufferAttribute(P,n);
+   o.applyBoneTransform(n,v.copy(p)).applyMatrix4(o.matrixWorld).applyMatrix4(inv).sub(support);
+   const z=v.dot(grip.bone)*scale,x=v.dot(grip.palm)*scale;
+   if(z<.001||x>0||z>.15)continue;
+   const angle=Math.min(1.75,z/(radius+.017));
+   const y=v.dot(up)*scale;
+   let clearance=radius+.002;
+   if(i===0)clearance=Math.max(clearance,.044*clamp((y+.012)/.072),.043*clamp((-y-.06)/.018));
+   if(i===5)clearance=Math.max(clearance,.082*clamp((y-.02)/.075),.049*clamp((-y-.035)/.023));
+   const r=Math.max(clearance,-x);
+   const dx=-r*Math.cos(angle)-x,dz=r*Math.sin(angle)-z;
+   d.copy(grip.palm).multiplyScalar(dx).addScaledVector(grip.bone,dz).multiplyScalar(1/(scale*weight)).applyMatrix3(intoBind);
+   indices.push(n);rest.push(p.toArray());dest.push(p.add(d).toArray());
+  }
+  if(!indices.length)return;
+  if(!o.userData.grandeSkin){
+   o.geometry=o.geometry.clone();o.userData.grandeSkin=true;
+  }
+  const attr=o.geometry.attributes.position;
+  indices.forEach((n,j)=>attr.setXYZ(n,...dest[j]));attr.needsUpdate=true;
+  parts.push({attr,indices,rest,dest});
+ });
+ grip.barCache.set(i,parts);
+ rig[key]={id:i,parts};
+}
+function releaseGrip(a){
+ const rig=a.rigs.get(a.current);
+ if(!rig)return;
+ for(const left of [false,true]){
+  const grip=rig[left?'curlL':'curlR'];
+  if(grip&&!grip.used)releaseBend(rig,left?'curlL':'curlR');
+  else if(grip)grip.used=false;
+ }
+}
+function arm(a,T,ik,left,target,obj,i=0,lift=0){
+ const rig=a.rigs.get(a.current);
+ if(!rig?.hand)return;
+ if(left&&!rig.barLeft){
+  const bones=[];
+  rig.model.traverse(o=>{if(o.isBone)bones.push(o)});
+  rig.barLeft=['LeftArm','LeftForeArm','LeftHand'].map(k=>bones.find(b=>b.name.endsWith(k)));
+ }
+ const chain=left?rig.barLeft:[rig.arm,rig.fore,rig.hand];
+ if(!chain.every(Boolean))return;
+ const hand=chain[2],grip=left?rig.leftGrip:rig.grip;
+ if(!grip)return;
+ a.barBones??=[];
+ for(const b of chain)a.barBones.push([b,b.quaternion.clone()]);
+ const side=left?1:-1;
+ hand.updateWorldMatrix(true,false);
+ bend(rig,T,hand,grip,i,left);
+ rig[left?'curlL':'curlR'].used=true;
+ const frame=obj?.quaternion.clone()||new T.Quaternion();
+ // Bring the elbow out gradually. Rotate about the glass, never through it.
+ const extend=ease((target.z-.46)/.12);
+ const yaw=left ? -.52+.41*lift : .39+.56*lift-.64*extend;
+ const pose=frame.clone().multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),yaw));
+ const basis=grip.q.clone().invert();
+ const rot=pose.clone().multiply(basis);
+ const offset=grip.bar[i].clone().multiplyScalar(hand.getWorldScale(new T.Vector3()).x).applyQuaternion(rot);
+ const rootQ=a.root.getWorldQuaternion(new T.Quaternion());
+ const wrist=a.root.localToWorld(target.clone().sub(offset));
+ const pole=new T.Vector3(side*(.42+.12*lift),-1,-.22).applyQuaternion(rootQ);
+ ik(...chain,wrist,pole);
+ const world=hand.getWorldPosition(new T.Vector3());
+ hand.quaternion.copy(hand.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(rootQ).multiply(rot));
+ return a.root.worldToLocal(world).add(offset);
+}
+
+// Called once per rig from the game's palm scan. Use the actual skin
+// envelope instead of a fixed wrist offset for every model.
+export function sockets(vertices,center,forward,palm,thumb,scale){
+ const result={};
+ // Grip height and piecewise radius of the outer wall, from foot to rim.
+ const shapes=[
+  [.039,[[-.09,.04],[-.084,.04],[-.084,.004],[0,.004],[.064,.042],[.135,.034]]],
+  [.009,[[-.054,.044],[.054,.05]]],
+  [.001,[[-.033,.034],[.033,.038]]],
+  [.012,[[-.063,.044],[.063,.05]]],
+  [.018,[[-.089,.044],[.089,.05]]],
+  [.016,[[-.07,.045],[-.062,.045],[-.062,.005],[.04,.008],[.1,.078]]],
+  [-.008,[[-.16,.054],[.055,.054],[.16,.019],[.25,.021]]]
+ ];
+ const v=center.clone();
+ for(let i=0;i<shapes.length;i++){
+  const [rise,wall]=shapes[i];
+  const base=center.clone().multiplyScalar(.82).addScaledVector(thumb,rise*scale);
+  let edge=0,rim=0;
+  for(const p of vertices){
+   v.copy(p).sub(base);
+   const z=v.dot(forward)/scale,x=v.dot(palm)/scale,y=v.dot(thumb)/scale;
+   for(let j=1;j<wall.length;j++){
+    const [lo,r0]=wall[j-1],[hi,r1]=wall[j];
+    if(y<lo-.003||y>hi+(i===1?.014:.003))continue;
+    const r=(hi===lo?Math.max(r0,r1):r0+(r1-r0)*clamp((y-lo+.003)/(hi-lo)))+.002;
+    if(Math.abs(z)<r){
+     const limit=x+Math.sqrt(r*r-z*z);
+     if(y>hi+.003)rim=Math.max(rim,limit);
+     else edge=Math.max(edge,limit);
+    }
+   }
+  }
+  result[i===6?'bottle':i]=base.addScaledVector(palm,(Math.max(edge,Math.min(edge+.007,rim))+(i===0?.0027:.001))*scale);
+ }
+ return result;
+}
+function sip(a,T,ik,i,f,seated=false,fill=1,reach=0,meeting=null){
+ const rig=a.rigs.get(a.current);if(!rig?.head)return;
+ const obj=prop(a,T,i),mouth=new T.Vector3();
+ const pulse=(lo,hi,ramp)=>ease((f-lo)/ramp)*ease((hi-f)/ramp);
+ const up=i===5?pulse(.01,.99,.21)*(.68+.32*ease((f-.28)/.16)):pulse(i===0?.11:.015,.995,i===2?.32:.29);
+ const tilt=i===5?pulse(.41,.78,.15):i===4?pulse(.26,.52,.12)+pulse(.51,.76,.12):pulse(i===0?.4:.29,.74,.15);
+ const swirl=i===0||i===1?pulse(0,.31,.11):0;
+ const nod=.085*up-[.18,.19,.28,.09,.24,.14][i]*tilt;
+ a.barBones??=[];a.barBones.push([rig.head,rig.head.quaternion.clone()]);
+ const axis=new T.Vector3(1,0,0).applyQuaternion(a.root.getWorldQuaternion(new T.Quaternion())).applyQuaternion(rig.head.parent.getWorldQuaternion(new T.Quaternion()).invert());
+ rig.head.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(axis,nod));
+ a.mouth(rig,mouth);a.root.worldToLocal(mouth);
+ if(a.current==='rene')mouth.copy(a.root.worldToLocal(rig.head.getWorldPosition(new T.Vector3()))).add(new T.Vector3(0,.002,.006).applyAxisAngle(new T.Vector3(1,0,0),nod));
+ obj.rotation.set(-[.93,.89,1.19,.47,.97,.73][i]*tilt,0,swirl*.18*Math.sin(f*33));
+ const lip=new T.Vector3(0,[.134,.053,.034,.128,.088,.1][i],-([.034,.049,.036,.047,.05,.077][i])).applyQuaternion(obj.quaternion);
+ const target=new T.Vector3(-.207+swirl*.025*Math.sin(f*24),seated?1.008-a.root.position.y:1.075+swirl*.058,(seated?.371:.32)+swirl*.032*Math.cos(f*24));
+ target.lerp(mouth.sub(lip),up);
+ const arc=4*up*(1-up);
+ target.z+=.128*arc;target.x-=.056*arc;
+ target.y+=.014*Math.sin(f*12)*arc;
+ if(i===5)target.z+=.2*pulse(.06,.43,.13);
+ target.lerp(meeting||new T.Vector3(0,1.22,.58),reach);
+ obj.position.copy(arm(a,T,ik,false,target,obj,i,up)||target);
+ if(obj.fill){obj.fill.scale.y=Math.max(.001,fill*(1-.79*ease((f-.49)*3)));obj.fill.position.y=.033*obj.fill.scale.y}
+ return obj;
+}
+function bottle(a,T,ik,t=-1,meeting=null){
+ const obj=prop(a,T,'bottle'),pour=ease((t-.05)/.65)*ease((2.12-t)/.55);
+ const grip=new T.Vector3(.29,1+.03*Math.sin((a.barClock||0)*4),.26).lerp(new T.Vector3(.04,1.34,.34),pour);
+
+ obj.rotation.set(-.15*(1-pour),-.035*pour,-.15+2.06*pour);
+ grip.z+=.05*Math.sin(pi*pour);
+ obj.position.copy(arm(a,T,ik,true,grip,obj,'bottle',pour)||grip);
+ if(t<0)return;
+ const cup=sip(a,T,ik,0,0,false,ease((t-.67)/.91),ease((t-1.94)/.55),meeting);
+ if(!cup)return;
+ const tip=new T.Vector3(0,.248,0).applyQuaternion(obj.quaternion).add(obj.position);
+ const end=cup.position.clone();end.y+=.05;
+ const line=prop(a,T,'stream');
+ line.scale.x=line.scale.z=ease((t-.64)/.13)*ease((1.6-t)/.11);
+ line.visible=t>.64&&t<1.6;
+ line.position.lerpVectors(tip,end,.5);line.scale.y=tip.distanceTo(end);
+ line.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),tip.sub(end).normalize());
+
+}
+// Withdraw from the stem first, then ease the elbow back into the idle clip.
+function withdraw(a,T,ik,f){
+ const rig=a.rigs.get(a.current);
+ if(!rig?.grip)return;
+ const start=rig.releaseAt;
+ if(!start)return;
+ const back=ease(f/.86),down=ease((f-.18)/.82);
+ const target=start.clone().lerp(new T.Vector3(-.25,1.05,.14),back);
+ target.x-=.055*Math.sin(Math.PI*f);
+ arm(a,T,ik,false,target);
+ for(const [bone,base] of a.barBones.slice(-3))bone.quaternion.slerp(base,down);
+}
+function guests(g,dt,Regular,activate,T,ik){
+ const near=g.bravoBlock&&here(g.player.pos)&&g.inside<0;
+ if(!near&&!g.grandePair)return;
+ if(!g.grandePair){
+  g.grandePair=['bernie','rene'].map((id,j)=>{
+   const a=new Regular(id,X+21.21,.14,Z-12.3+(j?1:-1)*.68,j?pi:0,0);
+   g.scene.add(a.group);activate(id);a.load().catch(console.warn);return a;
+  });
+ }
+ g.pairClock=(g.pairClock||0)+dt;
+ g.grandePair.forEach((a,j)=>{
+  const show=near&&a.avatar.current===a.model&&a.model!==g.avatar.current&&!g.duel.shown.some(p=>p.foe.wanted===a.model);
+  a.avatar.sitting=true;
+  a.update(dt,show,0);
+  if(a.group.visible)sip(a.avatar,T,ik,1,Math.min(1,((g.pairClock+j*4.4)%8.8)/3.2),true);
+ });
+}
+export function carry(a,dt,T,ik){
+ if(a.current==='marlon'&&!a.gone&&!a.knock?.active){a.barClock=(a.barClock||0)+dt;bottle(a,T,ik)}
+}
+export function service(g,dt,Regular,activate,T,ik){
+ dt=g.mode==='playing'?Math.min(dt,.1):0;
+ guests(g,dt,Regular,activate,T,ik);
+ const a=g.avatar,m=g.grandeRegular,s=g.serving;
+ if(s)s.time+=dt;
+ let meet;
+ if(s?.free&&s.time<3.1&&m?.group.visible){
+  // Both hands move to one shared handover point, also at oblique angles.
+  if(s.time<2.5||!s.transfer){
+   s.transfer=m.avatar.root.getWorldPosition(new T.Vector3()).lerp(a.root.getWorldPosition(new T.Vector3()),.5);
+   s.transfer.y+=1.36;
+  }
+  meet=s.transfer;
+ }
+ carry(a,dt,T,ik);
+ if(m?.group.visible&&!m.knock.active){
+  m.avatar.barClock=g.pairClock;
+  const reach=meet&&m.avatar.root.worldToLocal(meet.clone());
+  bottle(m.avatar,T,ik,reach&&s.time<2.5?s.time:-1,reach);
+  if(s?.free&&reach){
+   const rig=m.avatar.rigs.get(m.avatar.current);
+   if(s.time<2.5)rig.releaseAt=reach;
+   else withdraw(m.avatar,T,ik,(s.time-2.5)/.6);
+  }
+ }
+ if(s){
+  const f=(s.time-(s.free?2.5:0))/s.len;
+  if(a.gone||a.knock?.active||dt>0&&s.free&&f<0&&station(g)!=='marlon'){
+   g.serving=null;g.drinkLock=0;
+  }else if(f>=1)g.serving=null;
+  else if(f<0&&s.time>1.92){
+   const reach=ease((s.time-1.92)/.58);
+   if(meet)arm(a,T,ik,false,new T.Vector3(-.25,.88,.12).lerp(a.root.worldToLocal(meet.clone()),reach));
+  }
+  else if(f>=0){
+   sip(a,T,ik,s.i,f,false,1,s.free?1-ease(f*6):0,meet&&a.root.worldToLocal(meet.clone()));
+   if(f>.4&&!s.used){
+    s.used=true;const units=drinks[s.i][2];
+    if(units)g.alcohol.shot(units);
+    g.sound.play('gulp');
+   }
+  }
+ }
+ releaseGrip(a);
+ if(m?.group.visible)releaseGrip(m.avatar);
+ panel(g);
 }

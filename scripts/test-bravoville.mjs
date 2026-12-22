@@ -6,13 +6,13 @@ registerHooks({load(url,ctx,next){
   const src=String(next(url,ctx).source);
   const start=src.indexOf('const Vf=new URLSearchParams(location.search),SX=');
   if(start<0)throw Error('Game entry changed');
-  return {format:'module',shortCircuit:true,source:src.slice(0,start)+';export {K7 as T,Kj,Xj,uY,nX,i6,wu,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,$7,Ow,Qw,Uw,z0,jT}'};
+  return {format:'module',shortCircuit:true,source:src.slice(0,start)+';export {K7 as T,Kj,Xj,uY,nX,i6,wu,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT}'};
 }});
-const noop=()=>{},el=()=>({children:[],dataset:{},style:{},relList:{supports:()=>true},addEventListener:noop,append(...x){this.children.push(...x)},replaceChildren(){this.children=[]},remove:noop,classList:{toggle:noop,remove:noop,add:noop},getContext:()=>new Proxy({measureText:()=>({width:75}),createRadialGradient:()=>({addColorStop:noop}),createLinearGradient:()=>({addColorStop:noop})},{get:(o,k)=>o[k]??noop})});
+const noop=()=>{},el=()=>({children:[],dataset:{},style:{},relList:{supports:()=>true},addEventListener:noop,append(...x){this.children.push(...x)},insertAdjacentHTML:noop,replaceChildren(){this.children=[]},remove:noop,classList:{toggle:noop,remove:noop,add:noop},getContext:()=>new Proxy({measureText:()=>({width:75}),createRadialGradient:()=>({addColorStop:noop}),createLinearGradient:()=>({addColorStop:noop})},{get:(o,k)=>o[k]??noop})});
 const ids={};globalThis.document={body:el(),createElement:el,getElementById:k=>ids[k]??=el(),addEventListener:noop,querySelectorAll:()=>[]};
 globalThis.Image=class {async decode(){} addEventListener(){}};
 globalThis.window=globalThis;globalThis.location=new URL('http://localhost/');globalThis.addEventListener=noop;globalThis.self=globalThis;
-const {T,Kj,Xj,uY,nX,i6,wu,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,$7,Ow,Qw,Uw,z0,jT}=await import('../assets/bermuda-game.js');
+const {T,Kj,Xj,uY,nX,i6,wu,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT}=await import('../assets/bermuda-game.js');
 await Kj();const physics=new Xj();const player=new uY(physics);const taxi=new i6(physics);
 console.log('READY',taxi.group.children.length)
 import assert from 'node:assert/strict';
@@ -121,3 +121,101 @@ musicAt(-.1,-1.57);assert.ok(audio.paused);assert.equal(audio.currentTime,0);
 musicAt(.5,-1.57);assert.equal(plays,3);
 musicAt(1.57,1);assert.ok(audio.paused);
 console.log('Bravo Grande music: both doors, pause, restart and loop passed');
+for(const k of ['bernie','rene'])Qw.set(k,read('assets/npcs/'+k+'.glb'));
+let balance=49,units=0;
+g.wallet={pay(n){if(n>balance)return false;balance-=n;return true}};
+g.alcohol={shot(n){units+=n},full:false};
+function advance(count){
+ for(let j=0;j<count;j++){
+  g.drinkLock=Math.max(0,(g.drinkLock||0)-.05);
+  g.avatar.update(player,1,.05);Bravo.marlon(g,.05,n6,z0);Bravo.service(g,.05,n6,z0,T,ip);
+ }
+}
+musicAt(7,-4.2);advance(1);await Promise.all(g.grandePair.map(a=>a.loading));advance(15);
+assert.equal(Bravo.station(g),'bar');
+for(const a of g.grandePair){
+ assert.ok(a.group.visible&&a.avatar.sitting&&a.avatar.barProps.get(1).visible);
+ assert.ok(clearance(a.avatar,1)>0);
+}
+for(let i=0;i<6;i++){
+ Bravo.order(g);Bravo.order(g);advance(12);
+ assert.ok(g.avatar.barProps.get(i).visible);
+ advance(72);Bravo.nextDrink(g);
+}
+assert.equal(balance,0);assert.equal(units,21);Bravo.order(g);assert.ok(!g.serving);
+const mp=actor.src.pos;
+player.teleport(mp.x,.14,mp.z+1.1,false);advance(1);assert.equal(Bravo.station(g),'marlon');
+Bravo.order(g);advance(24);
+assert.ok(actor.avatar.barProps.get('stream').visible);
+assert.ok(clearance(actor.avatar,'bottle',true)>0);
+assert.ok(clearance(actor.avatar,0)>0);
+advance(25);
+const passing=actor.avatar.barProps.get(0).getWorldPosition(new T.Vector3());
+advance(2);
+const received=g.avatar.barProps.get(0).getWorldPosition(new T.Vector3());
+assert.ok(passing.distanceTo(received)<.025,'Glass jumps during handover');
+advance(73);assert.equal(balance,0);assert.equal(units,24);
+await g.avatar.setCharacter('marlon');advance(1);
+assert.ok(g.avatar.barProps.get('bottle').visible&&!actor.group.visible);
+console.log('PASS seated pair, six orders, double purchase prevention, empty wallet, complimentary pour and playable Marlon');
+// Evaluate the actual skinned meshes in vessel space, including handles.
+function clearance(avatar,id,left=false){
+ const rig=avatar.rigs.get(avatar.current),hand=left?rig.barLeft[2]:rig.hand;
+ const vessel=avatar.barProps.get(id);
+ assert.ok(vessel.visible);
+ avatar.root.updateWorldMatrix(true,true);
+ const shapes=vessel.children.map(o=>({inv:o.matrixWorld.clone().invert(),type:o.geometry.type,p:o.geometry.parameters}));
+ let gap=Infinity;
+ const point=new T.Vector3(),v=new T.Vector3();
+ function measure(world){
+  for(const {inv,type,p} of shapes){
+   v.copy(world).applyMatrix4(inv);
+   const r=Math.hypot(v.x,v.z);
+   if(type==='CylinderGeometry'){
+    const f=Math.min(1,Math.max(0,.5+v.y/p.height));
+    gap=Math.min(gap,Math.max(Math.abs(v.y)-p.height/2,r-p.radiusTop*f-p.radiusBottom*(1-f)));
+   }else if(type==='TorusGeometry'){
+    gap=Math.min(gap,Math.hypot(Math.hypot(v.x,v.y)-p.radius,v.z)-p.tube);
+   }else if(type==='BoxGeometry'){
+    gap=Math.min(gap,Math.max(Math.abs(v.x)-p.width/2,Math.abs(v.y)-p.height/2,Math.abs(v.z)-p.depth/2));
+   }
+  }
+ }
+ rig.model.traverse(o=>{
+  if(!o.isSkinnedMesh)return;
+  const ix=o.skeleton.bones.indexOf(hand);
+  if(ix<0)return;
+  const {skinIndex:S,skinWeight:W,position:P}=o.geometry.attributes;
+  const points=new Map();
+  for(let n=0;n<P.count;n++){
+   let weight=0;
+   for(let j=0;j<4;j++)if(S.getComponent(n,j)===ix)weight+=W.getComponent(n,j);
+   if(weight<.4)continue;
+   o.applyBoneTransform(n,point.fromBufferAttribute(P,n)).applyMatrix4(o.matrixWorld);
+   points.set(n,point.clone());measure(point);
+  }
+  const index=o.geometry.index;
+  for(let j=0;j<(index?.count??P.count);j+=3){
+   const a=points.get(index?index.getX(j):j),b=points.get(index?index.getX(j+1):j+1),c=points.get(index?index.getX(j+2):j+2);
+   if(!a||!b||!c)continue;
+   measure(point.copy(a).add(b).add(c).multiplyScalar(1/3));
+   measure(point.lerpVectors(a,b,.5));measure(point.lerpVectors(b,c,.5));measure(point.lerpVectors(a,c,.5));
+  }
+ });
+ return gap;
+}
+musicAt(7,-4.2);
+for(const id of ['josh','marlon','rene','bernie']){
+ await g.avatar.setCharacter(id);advance(2);
+ for(let i=0;i<6;i++){
+  const distances=[];
+  for(const progress of [.05,.25,.5,.75,.95]){
+   g.serving={time:progress*3-.05,len:3,i};advance(1);
+   distances.push(clearance(g.avatar,i));
+  }
+  assert.ok(distances.every(d=>d>=0&&d<.01),id+' / '+i+' / '+distances);
+ }
+ if(id==='marlon')assert.ok(clearance(g.avatar,'bottle',true)>0);
+ g.serving=null;advance(2);assert.ok(!g.avatar.rigs.get(id).curlR);
+}
+console.log('PASS 120 hand and vessel samples, pouring, release');

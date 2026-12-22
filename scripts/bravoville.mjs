@@ -22,5 +22,12 @@ export function installBravo(src){
   hook('pippo:"assets/ui/title/pippo.jpg"', 'pippo:"assets/ui/title/pippo.jpg",marlon:"assets/ui/title/marlon.jpg"');
   hook('const r=this.rodach;if(r){','Bravo.marlon(this,t,n6,z0);const r=this.rodach;if(r){');
   hook('r,()=>this.sound.unlock(),{passive:!0}', 'r,()=>{this.sound.unlock();if(this.bravoBlock)Bravo.clubMusic(this,true)},{passive:!0}');
+  hook('restoreLayers(t){zx(', 'restoreLayers(t){Bravo.restore(this);zx(');
+  hook('if(this.walachi?.near())return this.walachi.buy();','if(Bravo.station(this))return Bravo.order(this);if(this.walachi?.near())return this.walachi.buy();');
+  hook('else if((t==="KeyQ"||t==="PadX")&&this.walachi?.near())','else if((t==="KeyQ"||t==="PadX")&&Bravo.station(this)==="bar")Bravo.nextDrink(this);else if((t==="KeyQ"||t==="PadX")&&this.walachi?.near())');
+  hook('updatePrompt(){if(Number.isFinite(this.snowDistance()))','updatePrompt(){if(Bravo.station(this))return this.promptAtm=-2,this.ui.setPrompt("grande",[]);if(Number.isFinite(this.snowDistance()))');
+  hook('this.avatar.update(this.player,e,t),this.outfit.update(', 'this.avatar.update(this.player,e,t),Bravo.service(this,t,n6,z0,K7,ip),this.outfit.update(');
+  hook('i.foe.update(n,1,t)}}step()', 'i.foe.update(n,1,t),Bravo.carry(i.foe,t,K7,ip)}}step()');
+  hook('return{skate:BermudaMotion.measurePalm(i,h,x,l,M),center:l', 'return{bar:Bravo.sockets(i,l,h,x,p,M),skate:BermudaMotion.measurePalm(i,h,x,l,M),center:l');
   return src;
 }
