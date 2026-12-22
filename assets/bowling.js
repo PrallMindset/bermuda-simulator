@@ -27,5 +27,5 @@ export function improveBowling(src){
   edit('glass:r,label:i==="black"','beerStyle:i==="yellow"||i==="green",angle:o,glass:r,label:i==="black"');
   edit('const f=new ep([[0,0],[.032,.005]', 'Freako.crateBeer(K7,new URL("./boentert.webp",import.meta.url).href,e,this.bottles.filter(x=>x.beerStyle).map(x=>[t.x([x.x,0]),x.y,t.z([0,x.z]),x.size,x.angle]));this.bottles=this.bottles.filter(x=>!x.beerStyle);const f=new ep([[0,0],[.032,.005]');
   for(const a of ['Bier gekauft','Bier aus dem Kühlschrank','Bier eingesammelt','Bier ${qe.beerPrice}'])src=src.replaceAll(a,a.replace('Bier','Böntertbräu'));
-  return 'import * as Freako from "./freako.js?v=af14";\n'+src;
+  return 'import * as Freako from "./freako.js?v=af16";\n'+src;
 }

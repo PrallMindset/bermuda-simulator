@@ -4,7 +4,7 @@ import * as Walachi from "./walachi.js?v=5ee8a5fd9bc4";
 import {minaLabel} from "./mina-labels.js";
 import * as MinaRobert from "./mina-robert.js?v=2";
 import * as Bartu53 from "./bartu.js?eis2";
-import * as Freako from "./freako.js?v=af14";
+import * as Freako from "./freako.js?v=af16";
 const BermudaMotion = (function createMotion() {
   const damp = (rate, dt) => -Math.expm1(-rate * Math.max(0, dt));
   const shortest = a => Math.atan2(Math.sin(a), Math.cos(a));

@@ -1,3 +1,10 @@
+const lipOffsets={
+  josh:[.074,.133],thorsten:[.074,.115],freako:[.071,.11],tim:[.069,.121],
+  jimmy:[.044,.207],thao:[.03,.115],amir:[.064,.117],josip:[.044,.116],
+  timbojones:[.04,.082],rodach:[.04,.119],antoinette:[.044,.117],
+  aloisa:[.011,.063],bernie:[.054,.111],keiti:[.016,.052],bianca:[.012,.059],
+  genji:[.052,.085],pippo:[.06,.074],ivan:[.045,.126],alexej:[.047,.119]
+};
 import {beer} from './boentert.js';
 const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
 export function actors(T,root,url,load,cast){
@@ -13,14 +20,18 @@ export function actors(T,root,url,load,cast){
      if(!o.isSkinnedMesh)return;
      const id=o.skeleton.bones.indexOf(hand);if(id<0)return;
      const {skinIndex:ids,skinWeight:weights,position:p}=o.geometry.attributes;
+     // Mesh units and the rest pose differ between the imported skeletons.
+     const bind=hand.matrixWorld.clone().multiply(o.skeleton.boneInverses[id]).multiply(o.bindMatrix);
      const rows=[];
      for(let i=0;i<p.count;i++){
-       if(ids.getX(i)!==id||weights.getX(i)<.42)continue;
-       const delta=v().fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld).sub(wrist);
+       const bone=o.skeleton.bones[ids.getX(i)];
+       if(bone!==hand&&bone?.parent!==hand)continue;
+       if(weights.getX(i)<.42)continue;
+       const delta=v().fromBufferAttribute(p,i).applyMatrix4(bind).sub(wrist);
        if(delta.length()>.265)continue;
-       rows.push([i,delta]);if(delta.length()>.07)points.push(delta)
+       rows.push([i,delta]);if(delta.length()>.045)points.push(delta)
      }
-     if(rows.length)parts.push({o,rows,open:o.geometry})
+     if(rows.length)parts.push({o,rows,bind,open:o.geometry})
    });
    const along=points.reduce((sum,p)=>sum.add(p),v()).normalize();
    if(!along.lengthSq())return null;
@@ -32,7 +43,7 @@ export function actors(T,root,url,load,cast){
    const restQ=q().setFromRotationMatrix(new T.Matrix4().extractRotation(hand.matrixWorld));
    const offset=basis.invert().multiply(restQ);
    for(const part of parts){
-     const {o,open,rows}=part,inv=o.matrixWorld.clone().invert();
+     const {o,open,rows}=part,inv=part.bind.clone().invert();
      const closed=part.closed=open.clone(),attr=closed.attributes.position;
      for(const [i,d] of rows){
        const length=d.dot(along),blend=smooth((length-.018)/.05);
@@ -73,7 +84,9 @@ export function actors(T,root,url,load,cast){
    const rest=Object.values(j).map(b=>[b,b.quaternion.clone()]);
    const pos=b=>v().setFromMatrixPosition(b.matrixWorld);
    const hips=pos(j.Hips),head=pos(j.Head),feet=[pos(j.LeftFoot),pos(j.RightFoot)];
-   const mouth=j.MouthTarget?j.Head.worldToLocal(pos(j.MouthTarget)):j.Head.worldToLocal(head.clone().add(v(0,.044,id===9?-.207:-.125)));
+   // Lip centre relative to the head joint in the upright pose (metres).
+   const [height,forward]=lipOffsets[name]||[.044,.125];
+   const mouth=j.Head.worldToLocal(j.MouthTarget?pos(j.MouthTarget):head.clone().add(v(0,height,-forward)));
    const sign=cast[id][6],grip=makeGrip(mesh,j[sign===1?'RightHand':'LeftHand'],sign);
    return {id,base,j,rest,hips,feet,mouth,head,grip}
  }
@@ -120,7 +133,7 @@ export function actors(T,root,url,load,cast){
      const lip=pos(j.Head).add(v(side*.31,-.23,-.33)).lerp(mouth.clone().applyMatrix4(j.Head.matrixWorld),up);
      bottle.rotation.set(.16+1.12*up+.62*tip+.035*tip*Math.sin(19*t),-.21*side*up,.19*side*up);
      bottle.scale.setScalar(1);bottle.position.copy(lip).sub(v(0,.26,0).applyQuaternion(bottle.quaternion));
-     bottle.rotateY(side*1.02);
+     bottle.rotateY(side*1.54);
      const width=v(0,1,0).applyQuaternion(bottle.quaternion);
      const along=v(0,0,-1).applyQuaternion(q().setFromAxisAngle(X,bottle.rotation.x));
      along.addScaledVector(width,-along.dot(width)).normalize();

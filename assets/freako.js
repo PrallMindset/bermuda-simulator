@@ -1,4 +1,4 @@
-import {actors} from './lane-cast.js?v=14';
+import {actors} from './lane-cast.js?v=16';
 import {beer,crateBeer} from './boentert.js';
 export {beer,crateBeer};
 import {deck} from './pin-deck.mjs?v=14';
