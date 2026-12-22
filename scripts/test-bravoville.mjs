@@ -6,13 +6,13 @@ registerHooks({load(url,ctx,next){
   const src=String(next(url,ctx).source);
   const start=src.indexOf('const Vf=new URLSearchParams(location.search),SX=');
   if(start<0)throw Error('Game entry changed');
-  return {format:'module',shortCircuit:true,source:src.slice(0,start)+';export {K7 as T,Kj,Xj,uY,nX,i6,wu,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT}'};
+  return {format:'module',shortCircuit:true,source:src.slice(0,start)+';export {K7 as T,Kj,Xj,uY,nX,i6,wu,lV,aV,xY,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT}'};
 }});
 const noop=()=>{},el=()=>({children:[],dataset:{},style:{},relList:{supports:()=>true},addEventListener:noop,append(...x){this.children.push(...x)},insertAdjacentHTML:noop,replaceChildren(){this.children=[]},remove:noop,classList:{toggle:noop,remove:noop,add:noop},getContext:()=>new Proxy({measureText:()=>({width:75}),createRadialGradient:()=>({addColorStop:noop}),createLinearGradient:()=>({addColorStop:noop})},{get:(o,k)=>o[k]??noop})});
 const ids={};globalThis.document={body:el(),createElement:el,getElementById:k=>ids[k]??=el(),addEventListener:noop,querySelectorAll:()=>[]};
 globalThis.Image=class {async decode(){} addEventListener(){}};
 globalThis.window=globalThis;globalThis.location=new URL('http://localhost/');globalThis.addEventListener=noop;globalThis.self=globalThis;
-const {T,Kj,Xj,uY,nX,i6,wu,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT}=await import('../assets/bermuda-game.js');
+const {T,Kj,Xj,uY,nX,i6,wu,lV,aV,xY,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT}=await import('../assets/bermuda-game.js');
 await Kj();const physics=new Xj();const player=new uY(physics);const taxi=new i6(physics);
 console.log('READY',taxi.group.children.length)
 import assert from 'node:assert/strict';
@@ -20,6 +20,21 @@ document.querySelector=()=>null;
 document.createElementNS=el;
 const scene=new T.Scene();scene.add(taxi.group);
 const dispatch=new nX(),g=Object.assign(Object.create(wu.prototype),{doorT:-1,pcGame:{},pong:{},inv:{stash:{}},physics,player,taxi,scene,dispatch,avatar:{root:new T.Group()},cam:{camera:new T.PerspectiveCamera(),snap:noop},input:{holdA:noop},ui:{toast:console.log,showTaxi:noop},renderer:{render(){scene.updateMatrixWorld()}},sound:{voice:noop,play:noop},opts:{test:true},mode:'playing',spawn:{x:0,z:0},ride:{car:-1},duel:{fighter:{}},inside:-1,asking:-1,atmOpen:-1,casinoOpen:-1});
+g.atms=new lV([{id:'city',pos:[20,20],facing:0}],()=>0,noop);
+Bravo.addAtm(g,lV,null);
+scene.add(g.atms.group);
+assert.equal(g.atms.spotAt(20,0,20.9),0);
+assert.equal(g.atms.spotAt(1609.95,.12,1592.6),-1);
+assert.equal(g.atms.spotAt(1608.57,.12,1593.9),-1);
+assert.equal(g.atms.spotAt(1609.95,.12,1594.05),1);
+g.cash=new aV();g.wallet=new xY(0);
+let screen;
+g.ui.showAtm=data=>screen=data;
+g.openAtm(1);
+assert.match(screen.name,/Bravoville/);
+assert.deepEqual(screen.choices,[100,200,500,1000]);
+g.atmPick(1);g.atmConfirm();g.atmConfirm();
+assert.equal(g.wallet.money,200);assert.equal(g.atmOpen,-1);
 physics.addBox(0,-.5,0,50,.5,50);player.teleport(1.64,.05,-.55,false);
 dispatch.start({x:0,z:0,dx:0,dz:1,travel:24});dispatch.step(16);taxi.sync(dispatch);
 for(let round=0;round<2;round++){
@@ -51,6 +66,12 @@ for(const [x,z,dx,dz,n] of [[1.57,1.9,0,-1,133],[-1.95,-1.57,1,0,133],[2,-3.64,1
  if(x===9)assert.ok(player.pos.z>1588.2&&player.pos.z<1588.5,'bar collision');
 }
 
+player.teleport(1609.95,.18,1595.3,false);physics.step();
+const toward=Gx();toward.moveY=1;
+for(let i=0;i<100;i++){player.step(toward,0);physics.step()}
+assert.ok(player.grounded&&player.pos.z>1593.46&&player.pos.z<1594.1);
+assert.equal(g.atms.spotAt(player.pos.x,player.feetY,player.pos.z),1);
+console.log('PASS Bravoville ATM, sidewalk collision, entry clearance and withdrawal');
 // Use actual skinned meshes and motion clips. Skip image decoding in Node.
 import {readFileSync} from 'node:fs';
 globalThis.createImageBitmap=async()=>({width:2,height:2,close:noop});
@@ -60,6 +81,13 @@ async function read(path){
  const data=readFileSync(path);
  return loader.parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'');
 }
+const atmModel=(await read('assets/props/atm.glb')).scene;
+const bank={physics:{addBox:noop},atms:new lV([],()=>0,noop)};
+Bravo.addAtm(bank,lV,atmModel);
+const bounds=new T.Box3().setFromObject(bank.atms.group);
+assert.ok(bounds.min.x>1609.35&&bounds.max.x<1610.55);
+assert.ok(bounds.min.z>1593.08&&bounds.max.z<1593.47);
+assert.ok(Math.abs(bounds.min.y-.12)<.001);
 assert.equal(bd().filter(k=>k==='marlon').length,1);
 assert.ok(nh('marlon'));assert.equal(xo('marlon'),'Marlon');assert.equal(zb('marlon'),1.85);
 assert.ok(bm('marlon').endsWith('marlon.jpg'));

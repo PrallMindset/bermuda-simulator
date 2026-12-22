@@ -8,6 +8,18 @@ export function rank(p){
 }
 const clamp=v=>Math.min(1,Math.max(0,v));
 const ease=v=>{v=clamp(v);return v*v*(3-2*v)};
+// First masonry pier to the right of Grande's street entrance.
+const atm={id:'bravo-grande-atm',name:'Bravoville · Bravo Grande',pos:[X+9.95,Z-6.89],facing:0};
+export function addAtm(g,Terminals,model){
+  // The pavement is created on the first taxi trip, after the city loads.
+  const unit=new Terminals([atm],()=>.12,(...args)=>g.physics.addBox(...args));
+  unit.setModel(model);
+  g.atms.list.push(...unit.list);
+  g.atms.group.add(unit.group);
+}
+export function atmFront(x,z){
+  return z>=atm.pos[1]+.35&&Math.abs(x-atm.pos[0])<.98;
+}
 function district(g,T){
   if(g.bravoBlock)return;
   const root=new T.Group(),cube=new T.BoxGeometry(),batches=new Map();
@@ -70,6 +82,7 @@ function district(g,T){
     m.position.set(x,y,z);m.rotation.y=angle;root.add(m);
   }
   grande(g,T,root);
+  sign('GELDAUTOMAT',atm.pos[0]-X,2.44,atm.pos[1]-Z+.05,1.1,.24,0,'#b41720');
   sign('BRAVOVILLE',-7.72,3.1,0,7,1,pi/2,'#192d47');
   sign('BRAVOVILLE',41.72,3,0,8,1.3,-pi/2,'#192d47');
   for(const [color,list] of batches){

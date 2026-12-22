@@ -29,5 +29,7 @@ export function installBravo(src){
   hook('this.avatar.update(this.player,e,t),this.outfit.update(', 'this.avatar.update(this.player,e,t),Bravo.service(this,t,n6,z0,K7,ip),this.outfit.update(');
   hook('i.foe.update(n,1,t)}}step()', 'i.foe.update(n,1,t),Bravo.carry(i.foe,t,K7,ip)}}step()');
   hook('return{skate:BermudaMotion.measurePalm(i,h,x,l,M),center:l', 'return{bar:Bravo.sockets(i,l,h,x,p,M),skate:BermudaMotion.measurePalm(i,h,x,l,M),center:l');
+  hook('this.atms.setModel(A),this.scene.add(this.atms.group)', 'this.atms.setModel(A),Bravo.addAtm(this,lV,A),this.scene.add(this.atms.group)');
+  hook('const r=this.list[o].front;if(Math.abs(r.y-e)>1.2)continue;', 'const r=this.list[o].front;if(Math.abs(r.y-e)>1.2||this.list[o].meta.id==="bravo-grande-atm"&&!Bravo.atmFront(t,s))continue;');
   return src;
 }
