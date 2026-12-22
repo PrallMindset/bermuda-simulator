@@ -6,13 +6,13 @@ registerHooks({load(url,ctx,next){
   const src=String(next(url,ctx).source);
   const start=src.indexOf('const Vf=new URLSearchParams(location.search),SX=');
   if(start<0)throw Error('Game entry changed');
-  return {format:'module',shortCircuit:true,source:src.slice(0,start)+';export {K7 as T,Kj,Xj,uY,nX,i6,wu,FK,lV,aV,xY,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT,ns,pr}'};
+  return {format:'module',shortCircuit:true,source:src.slice(0,start)+';export {K7 as T,Kj,Xj,uY,nX,i6,wu,kY,FK,lV,aV,xY,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT,ns,pr}'};
 }});
 const noop=()=>{},el=()=>({children:[],dataset:{},style:{},relList:{supports:()=>true},addEventListener:noop,append(...x){this.children.push(...x)},insertAdjacentHTML:noop,replaceChildren(){this.children=[]},remove:noop,classList:{toggle:noop,remove:noop,add:noop},getContext:()=>new Proxy({measureText:()=>({width:75}),createRadialGradient:()=>({addColorStop:noop}),createLinearGradient:()=>({addColorStop:noop})},{get:(o,k)=>o[k]??noop})});
 const ids={};globalThis.document={body:el(),createElement:el,getElementById:k=>ids[k]??=el(),addEventListener:noop,querySelectorAll:()=>[]};
 globalThis.Image=class {async decode(){} addEventListener(){}};
 globalThis.window=globalThis;globalThis.location=new URL('http://localhost/');globalThis.addEventListener=noop;globalThis.self=globalThis;
-const {T,Kj,Xj,uY,nX,i6,wu,FK,lV,aV,xY,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT,ns,pr}=await import('../assets/bermuda-game.js');
+const {T,Kj,Xj,uY,nX,i6,wu,kY,FK,lV,aV,xY,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT,ns,pr}=await import('../assets/bermuda-game.js');
 await Kj();const physics=new Xj();const player=new uY(physics);const taxi=new i6(physics);
 console.log('READY',taxi.group.children.length)
 import assert from 'node:assert/strict';
@@ -421,3 +421,119 @@ leave();
 assert.equal(g.npcTargets.length,26);
 console.log('PASS roster, seating, drinks, paths, dialogue, return, co-op and repeat visits');
 
+// A full meter counts only on a rising edge inside the Grande.
+g.alcohol=new kY();
+g.casinoGames=[];g.casinoT=0;
+scene.add(g.avatar.root);
+await g.avatar.setCharacter('josh');
+musicAt(7,-4.2);await populate();
+const messages=[],sounds=[];
+g.ui.toast=line=>messages.push(line);
+g.sound.play=id=>sounds.push(id);
+g.alcohol.shot(30);g.stepBar();
+assert.equal(g.grandeVisit.count,0,'arriving already full');
+g.alcohol.sober();g.stepBar();
+g.alcohol.shot(30);
+for(let i=0;i<600;i++)assert.equal(g.stepBar(),false);
+assert.equal(g.grandeVisit.count,1);
+assert.equal(messages.length,1);
+musicAt(-.4,-1.57);g.stepBar();
+assert.equal(g.grandeVisit,null);
+musicAt(7,-4.2);g.alcohol.sober();g.stepBar();
+g.duel.noteAction=noop;g.duel.fighter.hp=100;
+g.inv={snacks:{vodka:1,gurke:1},takeSnack(id){this.snacks[id]--}};
+g.drinkVodka();assert.equal(g.stepBar(),false);advance(66);
+assert.ok(g.alcohol.full);
+g.eatSnack('gurke');g.stepBar();advance(34);
+assert.equal(g.alcohol.level,0);
+balance=72;
+for(let i=0;i<5;i++){
+ Bravo.order(g,1);advance(62);assert.equal(g.stepBar(),false);
+}
+Bravo.order(g,1);
+assert.ok(g.serving);
+advance(26);assert.ok(g.alcohol.full);
+assert.ok(g.stepBar()&&g.busy);
+for(let i=0;i<30;i++)assert.ok(g.stepBar());
+assert.ok(g.serving&&g.grandeKick&&!g.grandeKick.ready);
+advance(36);assert.ok(!g.serving);
+console.log('PASS full meter on entry, first warning, lingering full, visit reset and final Negroni');
+
+// Snapshot before each cinematic frame. The cutscene borrows live actors and
+// the follow camera, including the bartender's props and the seated guest.
+function snapshot(k){
+ const state=[];
+ for(const a of [camera,g.avatar.root,...k.actors.map(x=>x.group)]){
+  a.traverse(o=>state.push(o.visible,...o.position,...o.quaternion));
+ }
+ return state;
+}
+const world=bone=>bone.getWorldPosition(new T.Vector3());
+function impact(k){
+ assert.deepEqual(k.actors.map(a=>a.model),['marlon','rene']);
+ const [hero,first,second]=k.rigs.map(r=>r.bones);
+ const hips=world(hero.Hips);
+ assert.ok(hips.y<.5&&world(hero.Head).y<.6);
+ for(const foot of [first.LeftFoot,second.RightFoot]){
+  assert.ok(world(foot).distanceTo(hips)<.55,'both kicks reach the grounded player');
+ }
+ assert.ok(!actor.avatar.barProps.get('bottle').visible);
+}
+let kicked=false;
+sounds.length=0;
+for(let i=0;g.grandeKick&&i<600;i++){
+ assert.ok(g.stepBar());
+ physics.step();
+ if(i%3===0)advance(1);
+ const k=g.grandeKick;
+ if(!k?.ready)continue;
+ const strike=sounds.filter(s=>s==='hit').length===2&&!kicked;
+ if(!strike&&i%60)continue;
+ const before=snapshot(k);
+ g.renderer.render=()=>{
+  scene.updateMatrixWorld();
+  if(strike){impact(k);kicked=true}
+ };
+ Bravo.Eject.draw(g,T);
+ assert.deepEqual(snapshot(k),before);
+ if(strike){
+  const time=k.time;
+  g.mode='paused';g.stepBar();assert.equal(k.time,time);g.mode='playing';
+  g.renderer.render=()=>{throw Error('interrupted frame')};
+  assert.throws(()=>Bravo.Eject.draw(g,T),/interrupted frame/);
+  assert.deepEqual(snapshot(k),before);
+ }
+}
+assert.ok(kicked&&!g.grandeKick&&!g.busy);
+assert.deepEqual(sounds.filter(s=>s==='hit'||s==='land'),['hit','land','hit']);
+assert.ok(Bravo.here(player.pos)&&!Bravo.inGrande(g)&&player.pos.x<1607&&g.alcohol.full);
+const from=player.pos.x;
+const move=Gx();move.moveX=-1;
+for(let i=0;i<15;i++){player.step(move,0);physics.step()}
+assert.ok(player.grounded&&player.pos.x<from);
+console.log('PASS throw, landing, simultaneous kick, restored camera and actors, sidewalk movement');
+
+for(const id of bd()){
+ await g.avatar.setCharacter(id);
+ assert.equal(g.avatar.current,id);
+ musicAt(4.5,-3.18);await populate();
+ g.alcohol.sober();g.stepBar();
+ for(let i=0;i<2;i++){
+  g.alcohol.shot(30);g.stepBar();
+  if(!i){g.alcohol.sober();g.stepBar()}
+ }
+ for(let i=0;i<30&&!g.grandeKick?.ready;i++)g.stepBar();
+ const k=g.grandeKick;
+ assert.ok(k?.ready,id);
+ const escorts=k.actors.map(a=>a.model);
+ assert.equal(new Set([id,...escorts]).size,3);
+ if(id!=='marlon')assert.ok(escorts.includes('marlon'));
+ if(id!=='rene')assert.ok(escorts.includes('rene'));
+ g.renderer.render=()=>{
+  scene.updateMatrixWorld();
+  for(const {bones} of k.rigs)assert.ok(world(bones.Head).toArray().every(Number.isFinite),id);
+ };
+ for(const t of [.5,2.4,4.4,6.6,8.2]){k.time=t;Bravo.Eject.draw(g,T)}
+ k.time=8.45;g.stepBar();
+}
+console.log('PASS full ejection cast and poses for all',bd().length,'playable characters');

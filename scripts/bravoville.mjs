@@ -37,6 +37,14 @@ export function installBravo(src){
 // Also upgrade an already composed Pages build without reapplying the taxi hooks.
 export function installGrandeGuests(src){
   const edits=[
+    ['if(FoxKick.tick(this,t))return true;', 'if(Bravo.Eject.tick(this,t,Bravo.inGrande(this))||FoxKick.tick(this,t))return true;'],
+    ['get busy(){return !!this.foxKick', 'get busy(){return !!this.grandeKick||!!this.foxKick'],
+    ['leaveBar(){this.foxKick=null;', 'leaveBar(){this.grandeKick=this.grandeVisit=null;this.foxKick=null;'],
+    ['useItem(){if(this.mode!=="playing"', 'useItem(){if(this.grandeKick||this.mode!=="playing"'],
+    ['if(t==="PadStart"&&this.mode==="playing"&&!this.busy)return this.pause();',
+     'if(this.grandeKick&&this.mode==="playing"){if(t==="PadStart"||t==="Escape"&&!this.input.locked)this.pause();return}if(t==="PadStart"&&this.mode==="playing"&&!this.busy)return this.pause();'],
+    ['this.cabTrip?Bravo.draw(this):this.foxKick', 'this.cabTrip?Bravo.draw(this):this.grandeKick?.ready?Bravo.Eject.draw(this,K7):this.foxKick'],
+    ['this.ui.setFade(this.doorT<0', 'this.ui.setFade(this.grandeKick?this.grandeKick.fade:this.doorT<0'],
     ['this.weatherFx.update(this.weather.now,this.cam.camera.position,this.inside<0&&this.mode!=="title",t,A);',
      'this.weatherFx.update(this.weather.now,this.cam.camera.position,this.inside<0&&this.mode!=="title",t,A);Bravo.shelter(this);'],
     ['rain:this.weatherFx.rainLevel(this.inside<0)', 'rain:this.weatherFx.rainLevel(this.inside<0&&!Bravo.inGrande(this))'],

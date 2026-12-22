@@ -1,3 +1,5 @@
+import * as Eject from './grande-eject.js?v=14f602a05014';
+export {Eject};
 // A separate street block in the same physics world. North is -Z.
 const X=1600,Z=1600,pi=Math.PI;
 const inDistrict=peer=>!peer.feet||here(peer.feet);
@@ -736,8 +738,10 @@ export function update(g,dt){
   }
   for(const {pivot,side} of g.grandeDoors){
     const dist=side?Math.hypot(x-.24,z+1.57):Math.hypot(x-1.57,z+.24);
-    const angle=(side?1:-1)*(dist<2.1?1.54:0);
-    pivot.rotation.y+=(angle-pivot.rotation.y)*(1-Math.exp(-11*dt));
+    const eject=side&&g.grandeKick?.ready;
+    const angle=(side?1:-1)*(dist<2.1||eject?1.54:0);
+    if(eject)pivot.rotation.y=angle*Eject.doorOpen(g.grandeKick.time);
+    else pivot.rotation.y+=(angle-pivot.rotation.y)*(1-Math.exp(-11*dt));
   }
   arrangeNames(g);
 }
