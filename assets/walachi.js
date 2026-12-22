@@ -146,7 +146,7 @@ export function install(T,game,building,project,fetchModel,merge,fetchStag,fetch
     game.ui.toast('Thorsten · '+dish+' für '+euro(price)+' · An Guadn!');
     return true;
   }
-  return {root,park,loadGuest,update,load,near,prompt,next,buy,get seller(){return seller},get stag(){return stag}};
+  return {root,park,loadGuest,update,load,near,prompt,next,buy,get guest(){return guest},get seller(){return seller},get stag(){return stag}};
 }
 
 function paint(w,h,draw){

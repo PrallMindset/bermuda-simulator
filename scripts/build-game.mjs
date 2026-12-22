@@ -1,3 +1,4 @@
+import {installLauncher} from "./launcher.mjs";
 import {mobilePerformance} from './mobile-performance.mjs';
 import {installFox} from './fox-kick.mjs';
 import {installWalachi} from './walachi.mjs';
@@ -118,6 +119,7 @@ source=improveCloudLounge(source);
 source=improveAtmSign(source);
 source=improveBowling(source);
 source=installWalachi(source);
+source=installLauncher(source);
 source=installFox(source);
 source=mobilePerformance(source);
 const foxVersion=createHash("sha256").update(read("assets/fox-kick.js")).digest("hex").slice(0,12);

@@ -1,3 +1,4 @@
+import {checkLauncher} from "./launcher.mjs";
 // Exercise the real world coordinates, both Thorsten rigs, the purchase
 // action and avatar pose/cleanup without a GPU or a player's saved game.
 import assert from 'node:assert/strict';
@@ -151,5 +152,8 @@ for(const preset of ['','ps2/']){
   const {prop}=avatar.minaAction;
   avatar.stopMina();
   assert(!prop.parent);
+  const weapon=(await glb('props/bazooka.glb')).scene;
+  weapon.userData.rear=new T.Vector3(0,-.02,-.18);weapon.userData.front=new T.Vector3(0,-.02,-.01);
+  avatar.setWeapon(weapon);checkLauncher(T,avatar,player,herd[0],doc);
   console.log('Walachi OK',preset||'standard',root.position.toArray());
 }
