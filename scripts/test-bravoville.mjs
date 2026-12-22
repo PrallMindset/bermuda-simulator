@@ -6,13 +6,13 @@ registerHooks({load(url,ctx,next){
   const src=String(next(url,ctx).source);
   const start=src.indexOf('const Vf=new URLSearchParams(location.search),SX=');
   if(start<0)throw Error('Game entry changed');
-  return {format:'module',shortCircuit:true,source:src.slice(0,start)+';export {K7 as T,Kj,Xj,uY,nX,i6,wu,lV,aV,xY,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT}'};
+  return {format:'module',shortCircuit:true,source:src.slice(0,start)+';export {K7 as T,Kj,Xj,uY,nX,i6,wu,lV,aV,xY,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT,ns,pr}'};
 }});
 const noop=()=>{},el=()=>({children:[],dataset:{},style:{},relList:{supports:()=>true},addEventListener:noop,append(...x){this.children.push(...x)},insertAdjacentHTML:noop,replaceChildren(){this.children=[]},remove:noop,classList:{toggle:noop,remove:noop,add:noop},getContext:()=>new Proxy({measureText:()=>({width:75}),createRadialGradient:()=>({addColorStop:noop}),createLinearGradient:()=>({addColorStop:noop})},{get:(o,k)=>o[k]??noop})});
 const ids={};globalThis.document={body:el(),createElement:el,getElementById:k=>ids[k]??=el(),addEventListener:noop,querySelectorAll:()=>[]};
 globalThis.Image=class {async decode(){} addEventListener(){}};
 globalThis.window=globalThis;globalThis.location=new URL('http://localhost/');globalThis.addEventListener=noop;globalThis.self=globalThis;
-const {T,Kj,Xj,uY,nX,i6,wu,lV,aV,xY,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT}=await import('../assets/bermuda-game.js');
+const {T,Kj,Xj,uY,nX,i6,wu,lV,aV,xY,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT,ns,pr}=await import('../assets/bermuda-game.js');
 await Kj();const physics=new Xj();const player=new uY(physics);const taxi=new i6(physics);
 console.log('READY',taxi.group.children.length)
 import assert from 'node:assert/strict';
@@ -149,14 +149,19 @@ musicAt(-.1,-1.57);assert.ok(audio.paused);assert.equal(audio.currentTime,0);
 musicAt(.5,-1.57);assert.equal(plays,3);
 musicAt(1.57,1);assert.ok(audio.paused);
 console.log('Bravo Grande music: both doors, pause, restart and loop passed');
-for(const k of ['bernie','rene'])Qw.set(k,read('assets/npcs/'+k+'.glb'));
+Ow.set('thorsten',read('assets/characters/thorsten.glb'));
+const women=ns.browsing.customers.filter(([id])=>pr(id)).map(([id])=>id);
+assert.deepEqual(women,['alina','wera','darja']);
+for(const k of [...bd(),...women]){
+ if(!Ow.has(k)&&!Qw.has(k))Qw.set(k,read('assets/npcs/'+k+'.glb'));
+}
 let balance=49,units=0;
 g.wallet={pay(n){if(n>balance)return false;balance-=n;return true}};
 g.alcohol={shot(n){units+=n},full:false};
 function advance(count){
  for(let j=0;j<count;j++){
   g.drinkLock=Math.max(0,(g.drinkLock||0)-.05);
-  g.avatar.update(player,1,.05);Bravo.marlon(g,.05,n6,z0);Bravo.service(g,.05,n6,z0,T,ip);
+  g.avatar.update(player,1,.05);Bravo.marlon(g,.05,n6,z0);Bravo.service(g,.05,n6,z0,T,ip,bd,ns.browsing.customers,pr);
  }
 }
 musicAt(7,-4.2);advance(1);await Promise.all(g.grandePair.map(a=>a.loading));advance(15);
@@ -247,3 +252,85 @@ for(const id of ['josh','marlon','rene','bernie']){
  g.serving=null;advance(2);assert.ok(!g.avatar.rigs.get(id).curlR);
 }
 console.log('PASS 120 hand and vessel samples, pouring, release');
+
+// Populate the entire room, allowing the bounded loader to finish each wave.
+musicAt(4.5,-3.18);g.serving=null;g.drinkLock=0;
+await g.avatar.setCharacter('josh');
+const party=g.grandeParty;
+const count=()=>party.list.filter(m=>m.actor.group.visible).length;
+async function populate(){
+ for(let n=0;n<28;n++){
+  advance(1);
+  await Promise.all(party.list.map(m=>m.actor.loading).filter(Boolean));
+  if(!party.loading&&party.list.every(m=>m.actor.ready||m.actor.model===g.avatar.current))break;
+ }
+ advance(10);
+}
+await populate();
+assert.equal(count(),24);
+assert.equal(new Set(party.list.map(m=>m.actor.model)).size,25);
+assert.equal(g.npcTargets.length,26);
+for(const id of [...bd(),...women]){
+ const copies=g.npcTargets.filter(n=>n.key==='bravo:'+id&&n.here).length+(g.avatar.current===id?1:0);
+ assert.equal(copies,1,id+' missing or duplicated');
+}
+for(const [id,name,h] of ns.browsing.customers.filter(([id])=>pr(id))){
+ assert.equal(xo(id),name.split(' ')[0]);assert.equal(zb(id),h);
+}
+assert.equal(party.list.filter(m=>m.on&&m.actor.avatar.sitting).length,15);
+assert.ok(party.list.some(m=>m.on&&m.speaks&&m.peer));
+g.duel.shown=[{foe:{wanted:'darja'}},{foe:{wanted:'rene'}},{foe:{wanted:'max'},feet:{x:1,z:2}}];
+advance(2);assert.equal(count(),22);
+g.duel.shown=[];advance(2);assert.equal(count(),24);
+const moneyBefore=balance,unitsBefore=units;
+function observe(local){
+ const served=new Set(),lines=new Set();
+ let streams=0,steps=0,returned=0,previous,pass;
+ for(let j=0;j<1750;j++){
+  advance(1);
+  const v=party.visit;
+  if(party.caption?.visible)lines.add(party.line);
+  if(!v&&previous){
+   const {actor:a,home}=previous.guest;
+   assert.ok(Math.hypot(a.src.pos.x-home.x,a.src.pos.z-home.z)<.01);
+   returned++;
+  }
+  previous=v;
+  if(returned>=2&&lines.size>=2)break;
+  if(!v)continue;
+  const a=v.guest.actor;
+  assert.equal(v.local,local);
+  assert.notEqual(a.model,g.avatar.current);
+  if(a.src.state==='walk'){
+   steps++;
+   for(const [x,z,w,d] of g.grande.obstacles){
+    assert.ok(Math.abs(a.src.pos.x-x)>w+.24||Math.abs(a.src.pos.z-z)>d+.24,'Guest crosses furniture: '+a.model);
+   }
+  }
+  if(v.host.barProps?.get('stream')?.visible)streams++;
+  if(v.phase==='pour'&&v.t<2.5)pass=v.host.barProps.get(0).getWorldPosition(new T.Vector3());
+  if(v.phase==='pour'&&v.t>=2.5&&!served.has(a.model)){
+   const glass=a.avatar.barProps.get(0);
+   assert.ok(glass.visible);
+   assert.ok(pass.distanceTo(glass.getWorldPosition(new T.Vector3()))<.05,'Glass jumps: '+a.model);
+   served.add(a.model);
+  }
+ }
+ assert.ok(steps&&lines.size>=2&&streams&&served.size>=2&&returned>=2);
+ assert.equal(balance,moneyBefore);assert.equal(units,unitsBefore);
+ console.log('PASS',local?'player Marlon':'NPC Marlon',[...served],lines.size,'conversation lines');
+}
+function leave(){
+ player.teleport(0,.14,0,false);advance(2);
+ assert.equal(count(),0);assert.ok(!party.visit&&!party.caption?.visible);
+}
+leave();musicAt(4.5,-3.18);advance(3);
+observe(false);
+leave();await g.avatar.setCharacter('marlon');
+musicAt(2.56,-5.65);player.facing=0;await populate();
+assert.equal(count(),25);assert.equal(actor.group.visible,false);
+observe(true);
+leave();
+assert.equal(g.npcTargets.length,26);
+console.log('PASS roster, seating, drinks, paths, dialogue, return, co-op and repeat visits');
+

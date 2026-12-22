@@ -2,13 +2,13 @@
 // Use --check to verify the published Bravoville import and both cache keys.
 import {readFileSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {installBravo} from './bravoville.mjs';
+import {installBravo,installGrandeGuests} from './bravoville.mjs';
 const read=p=>readFileSync(p,'utf8');
 const hash=s=>createHash('sha256').update(s).digest('hex').slice(0,12);
 const dest='assets/bermuda-game.js',entry='assets/bartu-start.js';
 const header='import * as Bravo from "./bravoville.js?v='+hash(read('assets/bravoville.js'))+'";';
 const base=read(dest);
-const code=base.includes('import * as Bravo from ')?base.replace(/import \* as Bravo from "\.\/bravoville\.js\?v=[a-f0-9]+";/,header):installBravo(base).replace('import * as FoxKick',header+'\nimport * as FoxKick');
+const code=base.includes('import * as Bravo from ')?installGrandeGuests(base).replace(/import \* as Bravo from "\.\/bravoville\.js\?v=[a-f0-9]+";/,header):installBravo(base).replace('import * as FoxKick',header+'\nimport * as FoxKick');
 if(!code.includes(header)||!code.includes('Bravo.clubMusic(this)'))throw Error('Missing Bravoville integration');
 const version=hash(code);
 function cache(path,module){

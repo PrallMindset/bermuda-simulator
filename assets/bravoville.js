@@ -1,5 +1,6 @@
 // A separate street block in the same physics world. North is -Z.
 const X=1600,Z=1600,pi=Math.PI;
+const inDistrict=peer=>!peer.feet||here(peer.feet);
 export const here=p=>Math.abs(p.x-X)<120&&Math.abs(p.z-Z)<120;
 const stop={x:X-2,z:Z,dx:0,dz:-1,travel:28};
 export function rank(p){
@@ -247,7 +248,11 @@ function grande(g,T,root){
     groups.get(key).parts.push([tmp.matrix.clone(),new T.Color(color)]);
   }
   const b=(...a)=>piece('b',...a),c=(...a)=>piece('c',...a),orb=(x,y,z,d,color,finish)=>piece('s',x,y,z,d,d,d,color,finish);
-  const solid=(x,y,z,w,h,d)=>g.physics.addBox(X+7+x,.12+y,Z-7+z,w/2,h/2,d/2);
+  const obstacles=[];
+  function solid(x,y,z,w,h,d){
+    if(y-h/2<1.6&&x>0)obstacles.push([X+7+x,Z-7+z,w/2,d/2]);
+    g.physics.addBox(X+7+x,.12+y,Z-7+z,w/2,h/2,d/2);
+  }
   function paint(x,y,z,w,h,angle,fn,transparent=false){
     const canvas=document.createElement('canvas');canvas.width=768;canvas.height=Math.round(768*h/w);
     const ctx=canvas.getContext('2d');ctx.scale(canvas.width/768,canvas.height/512);fn(ctx);
@@ -485,7 +490,7 @@ function grande(g,T,root){
   for(const x of [4.6,13.2]){
     const lamp=new T.PointLight(0xffbc76,22,10,1.65);lamp.position.set(x,3.35,-4.3);room.add(lamp);lights.push(lamp);
   }
-  g.grande={room,lights,mirror,metal:materials.metal,T};
+  g.grande={room,lights,mirror,metal:materials.metal,T,obstacles};
 }
 export function update(g,dt){
   const r=g.grande,p=g.player.pos,x=p.x-X-7,z=p.z-Z+7;
@@ -524,7 +529,7 @@ export function marlon(g,dt,Regular,activate){
     });
   }
   const visible=near&&g.avatar.current!=='marlon'&&
-    !g.duel.shown.some(peer=>peer.foe.wanted==='marlon');
+    !g.duel.shown.some(peer=>inDistrict(peer)&&peer.foe.wanted==='marlon');
   if(visible&&!actor.loading){
     activate('marlon');
     actor.load().catch(error=>console.warn('Bravo Grande: Marlon',error));
@@ -532,7 +537,9 @@ export function marlon(g,dt,Regular,activate){
   if(visible&&actor.ready&&!actor.knock.active){
     const src=actor.src,p=src.pos,q=g.player.pos;
     const talk=g.serving?.free&&g.serving.time<2.5;
-    const walk=!talk&&Math.hypot(p.x-q.x,p.z-q.z)>1.55&&g.mode==='playing';
+    const visit=g.grandeParty?.visit;
+    const host=!talk&&visit&&!visit.local&&visit.phase!=='back'&&g.mode==='playing';
+    const walk=!talk&&!host&&(actor.returnPoint||Math.hypot(p.x-q.x,p.z-q.z)>1.55)&&g.mode==='playing';
     Object.assign(src.prev,p);
     let stepping=false;
     if(talk&&g.mode==='playing'){
@@ -545,7 +552,10 @@ export function marlon(g,dt,Regular,activate){
         stepping=true;
       }
     }
-    if(walk&&actor.returnPoint){
+    if(host){
+      const guest=visit.guest.actor.src.pos;
+      src.facing=turn(src.facing,Math.atan2(guest.x-p.x,guest.z-p.z),dt*6);
+    }else if(walk&&actor.returnPoint){
       const {x,z}=actor.returnPoint;
       const d=Math.hypot(x-p.x,z-p.z);
       const f=Math.min(1,Math.min(.1,dt)*.78/Math.max(.001,d));
@@ -555,10 +565,11 @@ export function marlon(g,dt,Regular,activate){
     }else if(walk){
       actor.phase=(actor.phase||0)+Math.min(.1,dt)*.46;
       const a=actor.phase;
-      p.x=X+9.56+.36*Math.sin(a);p.z=Z-10.95-1.7*Math.cos(a);
-      src.facing=Math.atan2(.36*Math.cos(a),1.7*Math.sin(a));
-    }else src.facing=Math.atan2(q.x-p.x,q.z-p.z);
-    src.speed=(walk||stepping) ? .78 : 0;src.state=(walk||stepping)?'walk':'idle';
+      p.x=X+9.56+.26*Math.sin(a);p.z=Z-11.95-.7*Math.cos(a);
+      src.facing=Math.atan2(.26*Math.cos(a),.7*Math.sin(a));
+    }else if(g.mode==='playing')src.facing=turn(src.facing,Math.atan2(q.x-p.x,q.z-p.z),dt*6);
+    src.speed=dt?Math.hypot(p.x-src.prev.x,p.z-src.prev.z)/dt:0;
+    src.state=src.speed>.07?'walk':'idle';
   }
   actor.update(dt,visible&&actor.avatar.current==='marlon',0);
 }
@@ -894,7 +905,7 @@ function sip(a,T,ik,i,f,seated=false,fill=1,reach=0,meeting=null){
  if(a.current==='rene')mouth.copy(a.root.worldToLocal(rig.head.getWorldPosition(new T.Vector3()))).add(new T.Vector3(0,.002,.006).applyAxisAngle(new T.Vector3(1,0,0),nod));
  obj.rotation.set(-[.93,.89,1.19,.47,.97,.73][i]*tilt,0,swirl*.18*Math.sin(f*33));
  const lip=new T.Vector3(0,[.134,.053,.034,.128,.088,.1][i],-([.034,.049,.036,.047,.05,.077][i])).applyQuaternion(obj.quaternion);
- const target=new T.Vector3(-.207+swirl*.025*Math.sin(f*24),seated?1.008-a.root.position.y:1.075+swirl*.058,(seated?.371:.32)+swirl*.032*Math.cos(f*24));
+ const target=new T.Vector3(-.207+swirl*.025*Math.sin(f*24),seated?1.008+(a.grandeHigh?.29:0)-a.root.position.y:1.075+swirl*.058,(seated?.371:.32)+swirl*.032*Math.cos(f*24));
  target.lerp(mouth.sub(lip),up);
  const arc=4*up*(1-up);
  target.z+=.128*arc;target.x-=.056*arc;
@@ -936,29 +947,398 @@ function withdraw(a,T,ik,f){
  arm(a,T,ik,false,target);
  for(const [bone,base] of a.barBones.slice(-3))bone.quaternion.slerp(base,down);
 }
-function guests(g,dt,Regular,activate,T,ik){
- const near=g.bravoBlock&&here(g.player.pos)&&g.inside<0;
- if(!near&&!g.grandePair)return;
- if(!g.grandePair){
-  g.grandePair=['bernie','rene'].map((id,j)=>{
-   const a=new Regular(id,X+21.21,.14,Z-12.3+(j?1:-1)*.68,j?pi:0,0);
-   g.scene.add(a.group);activate(id);a.load().catch(console.warn);return a;
+// Positions use the same local coordinates as the tables and chairs above.
+const floorX=X+7,floorZ=Z-7;
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+const turn=(a,b,step)=>a+Math.max(-step,Math.min(step,Math.atan2(Math.sin(b-a),Math.cos(b-a))));
+function partyLayout(){
+ const seats=[];
+ function table(x,z,ids){
+  const group=seats.length;
+  ids.forEach((id,j)=>{
+   const side=j%2?1:-1,offset=j<2?.41:-.41;
+   seats.push({id,group,x:x+offset,z:z+side*.68,yaw:(side<0?0:pi)+side*Math.sign(offset)*.16,seat:true});
   });
  }
- g.pairClock=(g.pairClock||0)+dt;
- g.grandePair.forEach((a,j)=>{
-  const show=near&&a.avatar.current===a.model&&a.model!==g.avatar.current&&!g.duel.shown.some(p=>p.foe.wanted===a.model);
-  a.avatar.sitting=true;
-  a.update(dt,show,0);
-  if(a.group.visible)sip(a.avatar,T,ik,1,Math.min(1,((g.pairClock+j*4.4)%8.8)/3.2),true);
- });
+ table(13.8,-5.3,['bernie','rene','josip']);
+ table(5.3,-8.55,['thao','jimmy','timbojones']);
+ table(11.3,-8.55,['beck','rodach','keiti']);
+ table(16.2,-1.71,['amir','genji','tim']);
+ for(const [id,x,side] of [['bianca',4.92,1],['jj',4.92,-1],['wera',5.71,1]]){
+  seats.push({id,x,z:-1.62+side*.67,yaw:side>0?pi:0,group:12,seat:true,high:true});
+ }
+ function circle(points){
+  const group=seats.length;
+  const cx=points.reduce((s,p)=>s+p[1],0)/points.length,cz=points.reduce((s,p)=>s+p[2],0)/points.length;
+  for(const [id,x,z] of points)seats.push({id,x,z,yaw:Math.atan2(cx-x,cz-z),group,seat:false});
+ }
+ circle([['alina',1.14,-5.42],['pippo',1.11,-6.52],['jona',2.24,-6.77]]);
+ circle([['josh',6.16,-4.53],['thorsten',7.67,-4.54],['max',6.96,-3.84]]);
+ circle([['darja',10.13,-4.56],['freako',11.48,-4.56],['aloisa',11.94,-3.76],['antoinette',10.58,-3.77]]);
+ return seats;
+}
+function makeParty(g,Regular,playable,customers,female){
+ const ids=new Set([...playable(),...customers.filter(([id])=>female(id)).map(([id])=>id)]);
+ ids.delete('marlon');
+ const list=[],groups=new Map();
+ function place(h){
+  if(!ids.delete(h.id))return;
+  const x=floorX+h.x,z=floorZ+h.z;
+  const actor=new Regular(h.id,x,h.high?.43:.14,z,h.yaw,0);
+  const index=list.length;
+  const member={actor,home:{x,z},yaw:h.yaw,seat:!!h.seat,high:!!h.high,
+   group:h.group,index,drink:index<2?1:(index*5+2)%drinks.length,
+   elapsed:0,on:false,served:false};
+  list.push(member);
+  if(!groups.has(h.group))groups.set(h.group,[]);
+  groups.get(h.group).push(member);
+  g.scene.add(actor.group);
+  g.addNpcTarget({
+   key:'bravo:'+h.id,root:actor.avatar.root,female:female(h.id),
+   get here(){return actor.ready&&actor.group.visible},
+   get down(){return actor.knock.active},
+   feet:p=>p.set(...actor.pos),hit:(...args)=>actor.hit(...args)
+  });
+ }
+ for(const spot of partyLayout())place(spot);
+ // Spare tables accept new characters when the selection screen grows.
+ const empty=[[2.28,-8.55],[8.3,-8.55],[14.3,-8.55],[16.55,-8.55],[11.4,-1.71],[13.8,-1.71],[16.2,-5.3]];
+ let n=0;
+ for(const id of ids){
+  const j=Math.floor(n/4),[x,z]=empty[j],d=n%2?1:-1;
+  place({id,x:x+(n%4<2?.41:-.41),z:z+d*.68,yaw:d>0?pi:0,seat:true,group:30+j});n++;
+ }
+ const walkers=list.filter(m=>!m.seat);
+ // Alternate groups along the counter instead of emptying one conversation.
+ walkers.sort((a,b)=>groups.get(a.group).indexOf(a)-groups.get(b.group).indexOf(b));
+ return {list,groups,walkers,index:0,loading:0,time:0,next:3,visit:null,spoken:0,chatAt:1,served:0};
+}
+function loadGuest(p,m,activate){
+ const a=m.actor;
+ activate(a.model);p.loading++;
+ a.load().then(()=>{
+  // Each Regular needs Josh to retarget clips, but never changes characters afterwards.
+  if(a.model!=='josh'){
+   a.avatar.rigs.get('josh')?.model.removeFromParent();
+   a.avatar.rigs.delete('josh');
+  }
+  const rig=a.avatar.rigs.get(a.model);
+  if(!rig)return;
+  rig.model.traverse(o=>{
+   if(!o.isMesh)return;
+   o.castShadow=false;
+   // Body motion remains inside this expanded bind-pose volume.
+   if(o.isSkinnedMesh){
+    o.computeBoundingSphere();o.boundingSphere.radius*=2;
+    o.frustumCulled=true;
+   }
+  });
+  m.elbow=rig.model.getObjectByName('LeftForeArm');
+  m.upper=rig.model.getObjectByName('LeftArm');
+  m.spine=rig.model.getObjectByName('Spine1')||rig.model.getObjectByName('Spine');
+ }).catch(err=>console.warn('Bravo Grande: '+a.model,err)).finally(()=>p.loading--);
+}
+
+// Aisles are derived from the actual colliders, including the columns and stools.
+// Only search when a guest sets out. Compress the route into clear sight lines.
+function route(g,party,member,goal,host){
+ const start=member.actor.src.pos;
+ const people=party.list.filter(m=>m!==member&&!m.seat&&m.on).map(m=>m.home);
+ if(host)people.push(host);
+ if(distance(g.player.pos,start)>.7&&distance(g.player.pos,goal)>.7)people.push(g.player.pos);
+ const obstacles=g.grande.obstacles;
+ function clear(x,z){
+  if(x<floorX+.62||x>floorX+17.39||z<floorZ-9.48||z>floorZ-.75)return false;
+  for(const [cx,cz,w,d] of obstacles)if(Math.abs(x-cx)<w+.31&&Math.abs(z-cz)<d+.31)return false;
+  for(const p of people)if((p.x-x)**2+(p.z-z)**2<.65**2)return false;
+  return true;
+ }
+ function straight(a,b){
+  const count=Math.ceil(distance(a,b)/.09);
+  for(let i=1;i<=count;i++)if(!clear(a.x+(b.x-a.x)*i/count,a.z+(b.z-a.z)*i/count))return false;
+  return true;
+ }
+ if(!clear(goal.x,goal.z))return null;
+ if(straight(start,goal))return [goal];
+ const queue=[{x:start.x,z:start.z,col:0,row:0}],seen=new Set([0]);
+ for(let i=0;i<queue.length;i++){
+  const a=queue[i];
+  if(distance(a,goal)<.38&&straight(a,goal)){
+   const points=[goal];
+   for(let q=a;q;q=q.prev)points.push(q);
+   const path=[];
+   for(let k=points.length-1;k>0;){
+    let j=0;
+    while(j<k-1&&!straight(points[k],points[j]))j++;
+    path.push({x:points[j].x,z:points[j].z});k=j;
+   }
+   return path;
+  }
+  for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+   const col=a.col+dx,row=a.row+dz,key=col+row*256;
+   if(seen.has(key))continue;
+   seen.add(key);
+   const x=start.x+col*.2,z=start.z+row*.2;
+   if(clear(x,z))queue.push({x,z,col,row,prev:a});
+  }
+ }
+ return null;
+}
+function atHome(m){
+ const src=m.actor.src;
+ Object.assign(src.pos,m.home);Object.assign(src.prev,src.pos);
+ src.facing=m.yaw;src.speed=0;src.state='idle';
+}
+function hostReady(g,local){
+ if(!inGrande(g)||g.cabTrip||g.serving||g.mode!=='playing')return false;
+ if(!local){
+  const a=g.grandeRegular;
+  return a?.group.visible&&!a.knock.active&&!a.returnPoint&&distance(a.src.pos,g.player.pos)>.58;
+ }
+ const a=g.avatar;
+ return a.current==='marlon'&&!g.busy&&!g.player.skating&&!g.player.flying&&!a.gone&&!a.down&&
+  !a.sitting&&!a.knock?.active&&!a.armed&&!a.oneShot&&!a.carry&&!a.held&&!(a.smokeLeft>0)&&
+  !g.duel.fighter?.busy&&!g.smokes?.smoking&&
+  !(a.drinkT>0)&&!(g.drinkLock>0)&&!(g.player.speed>.06)&&g.player.feetY<.45;
+}
+function startVisit(g,p){
+ const local=g.avatar.current==='marlon';
+ if(!hostReady(g,local)){p.next=p.time+.65;return}
+ const host=local?g.avatar:g.grandeRegular.avatar;
+ const origin=local?g.player.pos:g.grandeRegular.src.pos;
+ const yaw=local?host.root.rotation.y:0;
+ const index=p.index++%p.walkers.length;
+ const guest=p.walkers[index];
+ if(!guest?.on||guest.gift||guest.actor.knock.active){p.next=p.time+.38;return}
+ for(const off of (local?[0,.34,-.34]:[0,-.55,.55,-1.12,1.12,-2.16,pi])){
+  const goal={x:origin.x+Math.sin(yaw+off)*.90,z:origin.z+Math.cos(yaw+off)*.90};
+  if(!local&&distance(goal,g.player.pos)<.7)continue;
+  const path=route(g,p,guest,goal,origin);
+  if(!path)continue;
+  p.visit={guest,host,local,origin:{x:origin.x,z:origin.z},yaw,path,trail:[guest.home],phase:'go',t:0,wait:0};
+  guest.served=false;
+  return;
+ }
+ p.next=p.time+1.6;
+}
+function goBack(g,p,v){
+ // Retrace the known clear route even if another player now occupies a waypoint.
+ v.phase='back';v.path=v.trail.reverse();v.t=0;
+}
+function stepVisit(g,p,dt){
+ if(!dt)return;
+ if(!p.visit&&p.time>=p.next&&p.walkers.length)startVisit(g,p);
+ const v=p.visit;if(!v)return;
+ const {guest:m,host,origin,local}=v,a=m.actor,src=a.src,pos=src.pos;
+ if(!m.on){atHome(m);p.visit=null;p.next=p.time+2;return}
+ if(v.phase!=='back'&&(!hostReady(g,local)||a.knock.active||m.gift||
+    distance(origin,local?g.player.pos:g.grandeRegular.src.pos)>.16||
+    (local&&Math.cos(host.root.rotation.y-v.yaw)<.95)))goBack(g,p,v);
+ if(a.knock.active||m.gift){src.speed=0;src.state='idle';return}
+ Object.assign(src.prev,pos);
+ if(v.phase==='go'||v.phase==='back'){
+  const dest=v.path[0],d=distance(pos,dest);
+  const yaw=Math.atan2(dest.x-pos.x,dest.z-pos.z);
+  src.facing=turn(src.facing,yaw,dt*5.7);
+  const speed=1.05*Math.max(0,Math.cos(yaw-src.facing))*Math.min(1,.32+distance(pos,v.path.at(-1))*2.2);
+  const step=Math.min(d,speed*dt),k=step/Math.max(.0001,d);
+  const next={x:pos.x+(dest.x-pos.x)*k,z:pos.z+(dest.z-pos.z)*k};
+  if(!local&&distance(next,g.player.pos)<.58&&distance(next,g.player.pos)<distance(pos,g.player.pos)&&v.wait<1.6){
+   src.speed=0;src.state='idle';v.wait+=dt;return;
+  }
+  Object.assign(pos,next);src.speed=speed;src.state=speed>.05?'walk':'idle';
+  if(d>step+.001)return;
+  v.path.shift();
+  if(v.path.length){if(v.phase==='go')v.trail.push(dest);return}
+  src.speed=0;src.state='idle';
+  if(v.phase==='back'){
+   p.visit=null;p.next=p.time+5+(p.served*3.71)%5;return;
+  }
+  v.phase='face';v.t=0;
+ }
+ src.facing=turn(src.facing,Math.atan2(origin.x-pos.x,origin.z-pos.z),6*dt);
+ v.t+=dt;
+ if(v.phase==='face'&&v.t>=.78){v.phase='pour';v.t=0}
+ if(v.phase==='pour'&&v.t>=2.5&&!m.served){m.served=true;m.drink=0;p.served++}
+ if(v.phase==='pour'&&v.t>=5.85)goBack(g,p,v);
+}
+// Speakers exchange short lines in turn. Only the nearest conversation is subtitled.
+const chats=[
+ ['Wer hat den Song angemacht?', 'Marlon. Schon zum dritten Mal.'],
+ ['Nachher noch ins Fox?', 'Ja, ich ruf uns ein Taxi.'],
+ ['Was trinkst du?', 'Heute bleib ich bei Wein.'],
+ ['Kennst du den hier?', 'Warte auf den Refrain!'],
+ ['Der nächste geht auf mich.', 'Dann auf Bravoville!'],
+ ['Noch ein Espresso?', 'Nur wenn du auch einen nimmst.'],
+ ['Heute mit der Tram zurück?', 'Die 420? Viel Glück!'],
+ ['Wo wart ihr vorher?', 'Nur kurz im Russian Cousin.']
+];
+function speech(g,p,T,who,words,alpha){
+ let tag=p.caption;
+ if(!tag){
+  const canvas=document.createElement('canvas');canvas.width=768;canvas.height=96;
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+  tag=p.caption=new T.Sprite(new T.SpriteMaterial({map,transparent:true,depthWrite:false,toneMapped:false}));
+  tag.scale.set(2.12,.265,1);tag.renderOrder=6;g.scene.add(tag);
+ }
+ if(words!==p.line){
+  p.line=words;
+  const ctx=tag.material.map.image.getContext('2d');
+  ctx.clearRect(0,0,768,96);ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.font='bold 40px Arial';ctx.lineJoin='round';ctx.lineWidth=10;ctx.strokeStyle='#211516';
+  ctx.strokeText(words,384,48,738);ctx.fillStyle='#fff7e2';ctx.fillText(words,384,48,738);
+  tag.material.map.needsUpdate=true;
+ }
+ const root=who.actor.avatar;
+ const head=root.rigs.get(root.current)?.head;
+ if(!head)return;
+ head.getWorldPosition(tag.position);tag.position.y+=.72;
+ tag.material.opacity=alpha;tag.visible=true;
+}
+function conversations(g,p,T){
+ if(p.caption)p.caption.visible=false;
+ let best=4.5,nearest;
+ for(const [id,members] of p.groups){
+  const present=members.filter(m=>m.on&&!m.gift&&!m.actor.knock.active&&m!==p.visit?.guest);
+  const duration=2.8+(id%5)*.136;
+  const beat=(p.time+id*.727)/duration;
+  const speaker=present[Math.floor(beat)%present.length];
+  for(const m of members){
+   m.speaks=present.length>1&&m===speaker;
+   m.beat=beat%1;
+   m.peer=present.length<2?null:m===speaker?present[(Math.floor(beat)+1)%present.length]:speaker;
+   if(!m.peer||!present.includes(m))continue;
+   const d=distance(m.home,g.player.pos);
+   if(d<best){best=d;nearest=present}
+  }
+ }
+ if(!inGrande(g)||g.mode!=='playing'||g.serving||station(g)||g.busy){p.chat=null;return}
+ if(!p.chat&&nearest&&p.time>=p.chatAt){
+  const i=p.spoken++%nearest.length;
+  p.chat={at:p.time,duo:[nearest[i],nearest[(i+1)%nearest.length]],lines:chats[(p.spoken-1)%chats.length]};
+  p.chatAt=p.time+10;
+ }
+ const c=p.chat;if(!c)return;
+ const t=p.time-c.at;
+ if(t>5.3||c.duo.some(m=>!m.on||m.gift||m.actor.knock.active||m===p.visit?.guest||distance(m.home,g.player.pos)>5.6)){
+  p.chat=null;return;
+ }
+ const idx=t<2.65?0:1,f=(t%2.65)/2.65;
+ const speaker=c.duo[idx],listener=c.duo[1-idx];
+ speaker.peer=listener;listener.peer=speaker;speaker.speaks=true;listener.speaks=false;
+ speaker.beat=listener.beat=f;
+ speech(g,p,T,speaker,c.lines[idx],ease(f*9)*ease((1-f)*7));
+}
+function gesture(m,T){
+ if(!m.peer)return;
+ const a=m.actor.avatar,rig=a.rigs.get(a.current);
+ if(!rig?.head)return;
+ const from=m.home,to=m.peer.home,angle=Math.atan2(to.x-from.x,to.z-from.z);
+ const yaw=a.root.rotation.y,look=Math.max(-.57,Math.min(.57,turn(yaw,angle,1)-yaw));
+ const f=m.beat,w=ease(f*4)*ease((1-f)*4),beat=Math.sin(f*pi*4+m.index)*w;
+ const up=new T.Vector3(0,1,0),right=new T.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+ if(m.spine)a.lvTurnBone(m.spine,up,.24*look+.055*beat);
+ a.lvTurnBone(rig.head,up,.72*look+.065*beat);
+ a.lvTurnBone(rig.head,right,m.speaks?.065*beat:.13*ease((f-.52)*7)*ease((.96-f)*7)*Math.sin(f*22));
+ if(m.speaks&&m.elbow&&m.upper){
+  a.lvTurnBone(m.upper,right,-.36*w+.07*beat);
+  a.lvTurnBone(m.elbow,right,-.74*w-.15*beat);
+  a.lvTurnBone(m.elbow,up,-.24*w+.14*beat);
+ }
+}
+function serveGuest(v,T,ik){
+ const a=v.guest.actor.avatar,h=v.host,t=v.t;
+ if(t<3.12){
+  if(t<2.5||!v.transfer){
+   v.transfer=h.root.getWorldPosition(new T.Vector3()).lerp(a.root.getWorldPosition(new T.Vector3()),.54);
+   v.transfer.y+=1.31;
+  }
+  const reach=h.root.worldToLocal(v.transfer.clone());
+  const rig=h.rigs.get(h.current);
+  if(t<2.5){
+   bottle(h,T,ik,t,reach);rig.releaseAt=reach;
+   if(t>1.92)arm(a,T,ik,false,new T.Vector3(-.25,.88,.12).lerp(a.root.worldToLocal(v.transfer.clone()),ease((t-1.92)/.58)));
+  }else withdraw(h,T,ik,(t-2.5)/.62);
+ }
+ if(t>=2.5&&v.transfer)sip(a,T,ik,0,clamp((t-2.5)/3.2),false,1,1-ease((t-2.5)/.55),a.root.worldToLocal(v.transfer.clone()));
+}
+function guests(g,dt,Regular,activate,T,ik,playable,customers,female){
+ const near=g.bravoBlock&&here(g.player.pos)&&g.inside<0;
+ const entering=g.cabTrip?.end===stop;
+ let p=g.grandeParty;
+ if(!near&&!entering){
+  if(p?.active){
+   p.active=false;p.chat=null;p.next=p.time+3;
+   if(p.caption)p.caption.visible=false;
+   for(const m of p.list){m.actor.group.visible=m.on=false;m.actor.group.removeFromParent();atHome(m)}
+   p.visit=null;
+  }
+  return;
+ }
+ if(!p){
+  p=g.grandeParty=makeParty(g,Regular,playable,customers,female);
+  g.grandePair=p.list.slice(0,2).map(m=>m.actor);
+ }
+ if(!p.active)for(const m of p.list)if(!m.actor.group.parent)g.scene.add(m.actor.group);
+ p.active=true;
+ const playerIds=new Set([g.avatar.current,...g.duel.shown.filter(inDistrict).map(peer=>peer.foe.wanted)]);
+ const close=near&&distance(g.player.pos,{x:floorX+9,z:floorZ-5})<31;
+ if(close)p.time+=dt;
+ for(const m of p.list){
+  const a=m.actor,eligible=!playerIds.has(a.model);
+  if(eligible&&!a.loading&&p.loading<(g.mobile?2:3))loadGuest(p,m,activate);
+  m.on=eligible&&close&&a.ready&&a.avatar.current===a.model;
+  m.gift=m.on&&g.gifts?.some(k=>k.receiver===a.avatar.root);
+  if(!m.on)a.group.visible=false;
+ }
+ if(!close){
+  if(p.caption)p.caption.visible=false;
+  if(p.visit){atHome(p.visit.guest);p.visit=null}
+  return;
+ }
+ stepVisit(g,p,dt);
+ conversations(g,p,T);
+ for(const m of p.list){
+  if(!m.on)continue;
+  const a=m.actor,avatar=a.avatar,src=a.src,v=p.visit?.guest===m?p.visit:null;
+  m.elapsed+=dt;
+  const d=distance(src.pos,g.player.pos);
+  const hz=(d<4.2?24:d<9?15:10)*(g.mobile?.7:1);
+  if(!v&&!m.gift&&!a.knock.active&&a.group.visible&&m.elapsed<1/hz-.001)continue;
+  const elapsed=m.elapsed;m.elapsed=0;
+  avatar.grandeHigh=m.high;
+  avatar.sitting=m.seat&&!a.knock.active;
+  if(!v){
+   const peer=m.peer?.home;
+   const yaw=peer&&!m.seat?Math.atan2(peer.x-m.home.x,peer.z-m.home.z):m.yaw;
+   src.facing=turn(src.facing,yaw,elapsed*2);
+  }
+  a.update(elapsed,true,0);
+  if(avatar.nameTag)avatar.nameTag.visible=d<6.2&&!avatar.gone&&inGrande(g);
+  if(!a.knock.active&&!avatar.gone&&!m.gift){
+   if(!v)gesture(m,T);
+   if(v?.phase==='pour')serveGuest(v,T,ik);
+   else if(!v||v.phase==='back'&&m.served){
+    const cycle=9.6+(m.index%7)*1.32;
+    const t=(p.time+m.index*4.137)%cycle;
+    // Let a sip finish when another guest takes a turn speaking.
+    if(t<m.lastSip||m.lastSip===undefined)m.skipSip=m.speaks;
+    m.lastSip=t;
+    const f=!v&&!m.skipSip&&t<drinks[m.drink][3]?t/drinks[m.drink][3]:0;
+    sip(avatar,T,ik,m.drink,f,m.seat);
+   }
+  }
+  releaseGrip(avatar);
+ }
 }
 export function carry(a,dt,T,ik){
  if(a.current==='marlon'&&!a.gone&&!a.knock?.active){a.barClock=(a.barClock||0)+dt;bottle(a,T,ik)}
 }
-export function service(g,dt,Regular,activate,T,ik){
+export function service(g,dt,Regular,activate,T,ik,playable,customers,female){
  dt=g.mode==='playing'?Math.min(dt,.1):0;
- guests(g,dt,Regular,activate,T,ik);
+ guests(g,dt,Regular,activate,T,ik,playable,customers,female);
+ const visit=g.grandeParty?.visit;
+ const pouring=visit?.phase==='pour'&&visit.t<2.5;
  const a=g.avatar,m=g.grandeRegular,s=g.serving;
  if(s)s.time+=dt;
  let meet;
@@ -970,11 +1350,11 @@ export function service(g,dt,Regular,activate,T,ik){
   }
   meet=s.transfer;
  }
- carry(a,dt,T,ik);
+ if(!pouring||!visit.local)carry(a,dt,T,ik);
  if(m?.group.visible&&!m.knock.active){
-  m.avatar.barClock=g.pairClock;
+  m.avatar.barClock=g.grandeParty?.time||0;
   const reach=meet&&m.avatar.root.worldToLocal(meet.clone());
-  bottle(m.avatar,T,ik,reach&&s.time<2.5?s.time:-1,reach);
+  if(!pouring||visit.local)bottle(m.avatar,T,ik,reach&&s.time<2.5?s.time:-1,reach);
   if(s?.free&&reach){
    const rig=m.avatar.rigs.get(m.avatar.current);
    if(s.time<2.5)rig.releaseAt=reach;

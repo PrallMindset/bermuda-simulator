@@ -31,5 +31,21 @@ export function installBravo(src){
   hook('return{skate:BermudaMotion.measurePalm(i,h,x,l,M),center:l', 'return{bar:Bravo.sockets(i,l,h,x,p,M),skate:BermudaMotion.measurePalm(i,h,x,l,M),center:l');
   hook('this.atms.setModel(A),this.scene.add(this.atms.group)', 'this.atms.setModel(A),Bravo.addAtm(this,lV,A),this.scene.add(this.atms.group)');
   hook('const r=this.list[o].front;if(Math.abs(r.y-e)>1.2)continue;', 'const r=this.list[o].front;if(Math.abs(r.y-e)>1.2||this.list[o].meta.id==="bravo-grande-atm"&&!Bravo.atmFront(t,s))continue;');
+  return installGrandeGuests(src);
+}
+
+// Also upgrade an already composed Pages build without reapplying the taxi hooks.
+export function installGrandeGuests(src){
+  const edits=[
+    ['Bravo.service(this,t,n6,z0,K7,ip)', 'Bravo.service(this,t,n6,z0,K7,ip,bd,ns.browsing.customers,pr)'],
+    ['uh.find(t=>t.model===a)?.name??ya.list', 'uh.find(t=>t.model===a)?.name??ns.browsing.customers.find(t=>t[0]===a)?.[1].split(" ")[0]??ya.list'],
+    ['uh.find(t=>t.model===a)?.height??ya.list', 'uh.find(t=>t.model===a)?.height??ns.browsing.customers.find(t=>t[0]===a)?.[2]??ya.list'],
+    ['function fW(a){return uh.some', 'function fW(a){return pr(a)&&ns.browsing.customers.some(t=>t[0]===a)||uh.some']
+  ];
+  for(const [old,next] of edits){
+    if(src.includes(next))continue;
+    if(src.split(old).length!==2)throw Error('Grande roster hook changed: '+old);
+    src=src.replace(old,()=>next);
+  }
   return src;
 }
