@@ -597,9 +597,14 @@ textureReady(emerald);T.TextureLoader.prototype.load=wardrobe;
 const south=Gx();south.moveY=-1;
 for(let i=0;i<365;i++){player.step(south,0);physics.step();if(i%3===0)advance(1)}
 assert.ok(player.grounded&&Bravo.inCentro(g)&&player.pos.z>1614.61&&player.pos.z<1614.96,'Centro pass '+player.pos.z);
-assert.equal(Bravo.station(g),'marlon');
+assert.equal(Bravo.station(g),'bar');
 assert.equal(body.material.map,emerald);
-assert.equal(actor.src.pos.x,1623.5);assert.ok(Math.abs(actor.src.pos.z-1615.73)<.01);
+function checkCentroMiddle(){
+ const {x,z}=actor.src.pos;
+ assert.ok(Math.abs(x-1623.5)<.01&&Math.abs(z-1613.2)<.01,'Marlon in the middle of Centro');
+ assert.equal(actor.src.speed,0);
+}
+checkCentroMiddle();
 assert.ok(emerald.colorSpace===T.SRGBColorSpace&&!emerald.flipY);
 assert.equal(count(),24);
 assert.equal(g.npcTargets.filter(n=>n.here).length,25);
@@ -609,17 +614,19 @@ for(const [x,z,w,d] of g.centro.obstacles){
  for(const m of party.list)assert.ok(Math.abs(m.home.x-x)>w+.2||Math.abs(m.home.z-z)>d+.2,'Centro seat '+m.actor.model);
 }
 console.log('PASS Centro entrance, counter collision, Marlon suit, 15 stools, same cast');
+centroAt(7.25,2.85);assert.equal(Bravo.station(g),'marlon');
 const freeBefore=balance;
 g.onKey('PadY');assert.ok(g.serving?.free);
-advance(120);assert.ok(!g.serving);assert.equal(balance,freeBefore);
+advance(30);checkCentroMiddle();advance(90);assert.ok(!g.serving);assert.equal(balance,freeBefore);
 centroAt(5.5,4.59);assert.equal(Bravo.station(g),'bar');
 assert.match(g.grandePanel.innerHTML,/BRAVO CENTRO/);
 balance=12;Bravo.order(g,1);advance(64);assert.equal(balance,0);assert.ok(!g.serving);
 centroAt(6.6,2.38);assert.equal(Bravo.station(g),'');
 const levelBefore=g.alcohol.level;
 observe(false);
+checkCentroMiddle();
 assert.equal(g.alcohol.level,levelBefore);assert.equal(balance,0);
-console.log('PASS Centro complimentary drink, Negroni purchase and two guest handovers');
+console.log('PASS Marlon in the middle of Centro, complimentary drink, Negroni purchase and two guest handovers');
 party.next=Infinity;
 for(const m of party.list){
  if(!m.on)continue;

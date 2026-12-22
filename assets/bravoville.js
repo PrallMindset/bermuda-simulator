@@ -6,6 +6,7 @@ export {Eject,Talk};
 // A separate street block in the same physics world. North is -Z.
 const X=1600,Z=1600,pi=Math.PI;
 const centroX=X+16.25,centroZ=Z+9.35;
+const centroMiddle={x:centroX+14.5/2,z:centroZ+7.7/2};
 const inDistrict=peer=>!peer.feet||here(peer.feet);
 export const here=p=>Math.abs(p.x-X)<120&&Math.abs(p.z-Z)<120;
 const stop={x:X-2,z:Z,dx:0,dz:-1,travel:28};
@@ -830,7 +831,7 @@ export function marlon(g,dt,Regular,activate){
   if(!!actor.centro!==centro){
     actor.centro=centro;actor.returnPoint=null;
     const src=actor.src;
-    Object.assign(src.pos,centro?{x:centroX+7.25,z:centroZ+6.38}:{x:X+9.56,z:Z-12.65});
+    Object.assign(src.pos,centro?centroMiddle:{x:X+9.56,z:Z-12.65});
     Object.assign(src.prev,src.pos);src.speed=0;src.facing=centro?pi:.78;
   }
   const visible=near&&g.avatar.current!=='marlon'&&
@@ -948,7 +949,8 @@ const drinks=[
 export function station(g){
  if(!inGrande(g)||g.mode!=='playing'||g.busy||g.player.skating||g.player.flying||g.duel.fighter?.busy||g.avatar.sitting||g.avatar.gone)return '';
  const {x,z}=g.player.pos,a=g.grandeRegular;
- if(a?.group.visible&&!a.knock.active&&Math.hypot(x-a.src.pos.x,z-a.src.pos.z)<1.55)return 'marlon';
+ // Leave the counter usable behind Marlon, including its recessed centre.
+ if(a?.group.visible&&!a.knock.active&&Math.hypot(x-a.src.pos.x,z-a.src.pos.z)<(a.centro?1.25:1.55))return 'marlon';
  if(inCentro(g))return x>centroX+1.3&&x<centroX+13.2&&z>centroZ+4.12&&z<centroZ+5.68?'bar':'';
  return x>X+10.5&&x<X+18.65&&z>Z-12.1&&z<Z-10.87?'bar':'';
 }
@@ -1464,10 +1466,11 @@ function startVisit(g,p){
  if(!hostReady(g,local)){p.next=p.time+.65;return}
  const host=local?g.avatar:g.grandeRegular.avatar;
  const origin=local?g.player.pos:g.grandeRegular.src.pos;
- const yaw=local?host.root.rotation.y:p.centro?pi:0;
  const index=p.index++%p.walkers.length;
  const guest=p.walkers[index];
  if(!guest?.on||guest.gift||guest.actor.knock.active){p.next=p.time+.38;return}
+ // Approach from the guest's own side so the sight line from the entrance stays open.
+ const yaw=local?host.root.rotation.y:p.centro?Math.atan2(guest.home.x-origin.x,guest.home.z-origin.z):0;
  for(const off of (local?[0,.34,-.34]:[0,-.55,.55,-1.12,1.12,-2.16,pi])){
   const reach=p.centro&&!local?.96:.90;
   const goal={x:origin.x+Math.sin(yaw+off)*reach,z:origin.z+Math.cos(yaw+off)*reach};
@@ -1652,7 +1655,7 @@ function guests(g,dt,Regular,activate,T,ik,playable,customers,female){
  p.active=true;
  setVenue(p,centroSide(g));
  const playerIds=new Set([g.avatar.current,...g.duel.shown.filter(inDistrict).map(peer=>peer.foe.wanted)]);
- const close=near&&distance(g.player.pos,p.centro?{x:centroX+7.25,z:centroZ+3.85}:{x:floorX+9,z:floorZ-5})<31;
+ const close=near&&distance(g.player.pos,p.centro?centroMiddle:{x:floorX+9,z:floorZ-5})<31;
  if(close)p.time+=dt;
  for(const m of p.list){
   const a=m.actor,eligible=!playerIds.has(a.model);
