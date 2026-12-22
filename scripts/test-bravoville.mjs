@@ -421,7 +421,7 @@ leave();
 assert.equal(g.npcTargets.length,26);
 console.log('PASS roster, seating, drinks, paths, dialogue, return, co-op and repeat visits');
 
-// A full meter counts only on a rising edge inside the Grande.
+// The first full meter is enough, even on entry. The final sip still finishes.
 g.alcohol=new kY();
 g.casinoGames=[];g.casinoT=0;
 scene.add(g.avatar.root);
@@ -430,20 +430,10 @@ musicAt(7,-4.2);await populate();
 const messages=[],sounds=[];
 g.ui.toast=line=>messages.push(line);
 g.sound.play=id=>sounds.push(id);
-g.alcohol.shot(30);g.stepBar();
-assert.equal(g.grandeVisit.count,0,'arriving already full');
-g.alcohol.sober();g.stepBar();
-g.alcohol.shot(30);
-for(let i=0;i<600;i++)assert.equal(g.stepBar(),false);
-assert.equal(g.grandeVisit.count,1);
-assert.equal(messages.length,1);
-musicAt(-.4,-1.57);g.stepBar();
-assert.equal(g.grandeVisit,null);
-musicAt(7,-4.2);g.alcohol.sober();g.stepBar();
+g.alcohol.shot(29);assert.equal(g.stepBar(),false);
+assert.ok(!g.grandeKick&&!g.alcohol.full);
 g.duel.noteAction=noop;g.duel.fighter.hp=100;
 g.inv={snacks:{vodka:1,gurke:1},takeSnack(id){this.snacks[id]--}};
-g.drinkVodka();assert.equal(g.stepBar(),false);advance(66);
-assert.ok(g.alcohol.full);
 g.eatSnack('gurke');g.stepBar();advance(34);
 assert.equal(g.alcohol.level,0);
 balance=72;
@@ -453,11 +443,11 @@ for(let i=0;i<5;i++){
 Bravo.order(g,1);
 assert.ok(g.serving);
 advance(26);assert.ok(g.alcohol.full);
-assert.ok(g.stepBar()&&g.busy);
+assert.ok(g.stepBar()&&g.busy&&g.grandeKick);
 for(let i=0;i<30;i++)assert.ok(g.stepBar());
 assert.ok(g.serving&&g.grandeKick&&!g.grandeKick.ready);
 advance(36);assert.ok(!g.serving);
-console.log('PASS full meter on entry, first warning, lingering full, visit reset and final Negroni');
+console.log('PASS Grande below threshold, ejection on the first full meter and final Negroni');
 
 // Snapshot before each cinematic frame. The cutscene borrows live actors and
 // the follow camera, including the bartender's props and the seated guest.
@@ -507,6 +497,7 @@ for(let i=0;g.grandeKick&&i<600;i++){
 assert.ok(kicked&&!g.grandeKick&&!g.busy);
 assert.deepEqual(sounds.filter(s=>s==='hit'||s==='land'),['hit','land','hit']);
 assert.ok(Bravo.here(player.pos)&&!Bravo.inGrande(g)&&player.pos.x<1607&&g.alcohol.full);
+assert.equal(g.stepBar(),false,'no repeat on the sidewalk');
 const from=player.pos.x;
 const move=Gx();move.moveX=-1;
 for(let i=0;i<15;i++){player.step(move,0);physics.step()}
@@ -517,11 +508,7 @@ for(const id of bd()){
  await g.avatar.setCharacter(id);
  assert.equal(g.avatar.current,id);
  musicAt(4.5,-3.18);await populate();
- g.alcohol.sober();g.stepBar();
- for(let i=0;i<2;i++){
-  g.alcohol.shot(30);g.stepBar();
-  if(!i){g.alcohol.sober();g.stepBar()}
- }
+ assert.ok(g.alcohol.full&&g.stepBar()&&g.grandeKick,'re-entering full as '+id);
  for(let i=0;i<30&&!g.grandeKick?.ready;i++)g.stepBar();
  const k=g.grandeKick;
  assert.ok(k?.ready,id);
@@ -537,3 +524,14 @@ for(const id of bd()){
  k.time=8.45;g.stepBar();
 }
 console.log('PASS full ejection cast and poses for all',bd().length,'playable characters');
+
+// At full meter the shared bar update must still route to the right venue.
+g.basket=[];
+g.bars={show:noop,list:['other','fox'].map(id=>({meta:{id},outside:{x:1,y:.14,z:0,facing:0}}))};
+g.setInside(0);
+assert.ok(g.alcohol.full&&!g.stepBar()&&!g.foxKick&&!g.grandeKick);
+g.alcohol.sober();g.setInside(1);
+g.drinkVodka();
+assert.ok(g.alcohol.full&&g.stepBar()&&g.foxKick&&!g.grandeKick);
+assert.ok(!messages.some(line=>line.includes('1/2')),'no first-drink warning');
+console.log('PASS first full meter dispatch for Fox and exclusion of other venues');

@@ -20,27 +20,19 @@ function outside(g){
  g.player.teleport(doorX-landing,.13,doorZ,true);
  g.player.facing=pi/2;g.player.state='idle';g.player.speed=0;
  g.cam.yaw=-pi/2;g.cam.pitch=.18;g.cam.snap();
- g.grandeVisit=null;
 }
 export function tick(g,dt,inside){
  let k=g.grandeKick;
  if(!k){
-  if(!inside){g.grandeVisit=null;return false}
-  const full=g.alcohol.full;
-  const visit=g.grandeVisit??={full,count:0};
-  if(full&&!visit.full&&visit.count<2){
-   visit.count++;
-   if(visit.count===1)g.ui.toast('Pegel 1/2 · Noch einmal voll und du fliegst raus!');
-  }
-  visit.full=full;
-  if(visit.count<2||g.busy||g.duel.fighter.busy||g.avatar.gone||g.ponyRide||g.ponyPhase)return false;
+  if(!inside||!g.alcohol.full||g.busy||g.duel.fighter.busy||g.avatar.gone||
+     g.duel.fighter.dead||g.avatar.knock?.active||g.ponyRide||g.ponyPhase)return false;
   k=g.grandeKick={time:-.24,ready:false,wait:0,fade:0};
   g.input.holdA();
   g.ui.toast('Feierabend! Ab vor die Tür!');
  }
  if(g.mode!=='playing')return true;
  if(g.avatar.gone||g.duel.fighter.dead||g.avatar.knock?.active||g.cabTrip||(!inside&&!k.ready)){
-  g.grandeKick=g.grandeVisit=null;return false;
+  g.grandeKick=null;return false;
  }
  if(!k.ready){
   // A Grande order takes effect halfway through a sip. Finish the handoff first.

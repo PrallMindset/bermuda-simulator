@@ -39,7 +39,7 @@ export function installGrandeGuests(src){
   const edits=[
     ['if(FoxKick.tick(this,t))return true;', 'if(Bravo.Eject.tick(this,t,Bravo.inGrande(this))||FoxKick.tick(this,t))return true;'],
     ['get busy(){return !!this.foxKick', 'get busy(){return !!this.grandeKick||!!this.foxKick'],
-    ['leaveBar(){this.foxKick=null;', 'leaveBar(){this.grandeKick=this.grandeVisit=null;this.foxKick=null;'],
+    ['leaveBar(){this.foxKick=null;', 'leaveBar(){this.grandeKick=null;this.foxKick=null;'],
     ['useItem(){if(this.mode!=="playing"', 'useItem(){if(this.grandeKick||this.mode!=="playing"'],
     ['if(t==="PadStart"&&this.mode==="playing"&&!this.busy)return this.pause();',
      'if(this.grandeKick&&this.mode==="playing"){if(t==="PadStart"||t==="Escape"&&!this.input.locked)this.pause();return}if(t==="PadStart"&&this.mode==="playing"&&!this.busy)return this.pause();'],

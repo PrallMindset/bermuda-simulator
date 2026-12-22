@@ -1,4 +1,4 @@
-import * as Eject from './grande-eject.js?v=14f602a05014';
+import * as Eject from './grande-eject.js?v=81950107724d';
 export {Eject};
 // A separate street block in the same physics world. North is -Z.
 const X=1600,Z=1600,pi=Math.PI;

@@ -1,24 +1,15 @@
-// One counter per visit. Entering with a full gauge is not a drink.
 export function enter(g,index){
-  if(g.inside===index)return;
-  g.foxVisit=g.bars?.list[index]?.meta.id==='fox'?{full:g.alcohol.full,count:0}:null;
-  if(index>=0)g.foxKick=null;
+  if(index>=0&&index!==g.inside)g.foxKick=null;
 }
 export function tick(g,dt){
-  const visit=g.foxVisit;
-  if(visit && g.doorT<0){
-    const full=g.alcohol.full;
-    if(full&&!visit.full&&visit.count<2){
-      ++visit.count;
-      if(visit.count===1)g.ui.toast('Fox · Pegel 1/2 · Beim nächsten Mal fliegst du raus!');
-    }
-    visit.full=full;
-    if(visit.count===2&&!g.foxKick&&!g.busy&&!g.avatar.gone){
-      const bar=g.bars.list[g.inside];
-      g.foxKick={bar,time:0,waiting:true};
-      g.ui.toast('Michi · Jetzt reicht’s!');
-      g.input.holdA();
-    }
+  const bar=g.bars?.list?.[g.inside];
+  if(!g.foxKick&&bar?.meta?.id==='fox'&&g.doorT<0&&g.alcohol.full&&!g.avatar.gone){
+    // Beer pong can fill the meter while the minigame owns the controls.
+    if(g.pong?.active)g.pong.stop();
+    if(g.busy)return false;
+    g.foxKick={bar,time:0,waiting:true};
+    g.ui.toast('Michi · Jetzt reicht’s!');
+    g.input.holdA();
   }
   const k=g.foxKick;
   if(!k)return false;
