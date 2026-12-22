@@ -24,9 +24,13 @@ export function actors(T,root,url,load,cast){
      const bind=hand.matrixWorld.clone().multiply(o.skeleton.boneInverses[id]).multiply(o.bindMatrix);
      const rows=[];
      for(let i=0;i<p.count;i++){
-       const bone=o.skeleton.bones[ids.getX(i)];
-       if(bone!==hand&&bone?.parent!==hand)continue;
-       if(weights.getX(i)<.42)continue;
+       // Imported weights are not necessarily ordered. Include hand end bones.
+       let weight=0;
+       for(let ch=0;ch<4;ch++){
+         const bone=o.skeleton.bones[ids.getComponent(i,ch)];
+         if(bone===hand||bone?.parent===hand)weight+=weights.getComponent(i,ch);
+       }
+       if(weight<.42)continue;
        const delta=v().fromBufferAttribute(p,i).applyMatrix4(bind).sub(wrist);
        if(delta.length()>.265)continue;
        rows.push([i,delta]);if(delta.length()>.045)points.push(delta)
@@ -57,7 +61,7 @@ export function actors(T,root,url,load,cast){
        const p=v().fromBufferAttribute(attr,i).lerp(shaped,blend);
        attr.setXYZ(i,p.x,p.y,p.z)
      }
-     part.rows=null
+     closed.computeVertexNormals();part.rows=null
    }
    return {offset,parts}
  }
@@ -71,7 +75,7 @@ export function actors(T,root,url,load,cast){
      if(o.isBone||o.name==='MouthTarget')j[o.name.replace(/^mixamorig[:_]?/,'')]=o;
      if(o.isSkinnedMesh){
        o.frustumCulled=false;
-       const lit=m=>new T.MeshBasicMaterial({map:m.map,color:m.color,side:m.side,transparent:m.transparent,alphaTest:m.alphaTest,toneMapped:false});
+       const lit=m=>{const f=m.clone();f.onBeforeCompile=m.onBeforeCompile;f.customProgramCacheKey=m.customProgramCacheKey.bind(m);return f};
        o.material=Array.isArray(o.material)?o.material.map(lit):lit(o.material);
      }
    });
@@ -88,7 +92,12 @@ export function actors(T,root,url,load,cast){
    const [height,forward]=lipOffsets[name]||[.044,.125];
    const mouth=j.Head.worldToLocal(j.MouthTarget?pos(j.MouthTarget):head.clone().add(v(0,height,-forward)));
    const sign=cast[id][6],grip=makeGrip(mesh,j[sign===1?'RightHand':'LeftHand'],sign);
-   return {id,base,j,rest,hips,feet,mouth,head,grip}
+   const span={};
+   for(const k of ['Left','Right']){
+     const elbow=pos(j[k+'ForeArm']);
+     span[k]=elbow.distanceTo(pos(j[k+'Arm']))+elbow.distanceTo(pos(j[k+'Hand']));
+   }
+   return {id,base,j,rest,hips,feet,mouth,head,grip,span}
  }
  function styleFor(id){
    if(a)rig.remove(a.base);
@@ -157,8 +166,12 @@ export function actors(T,root,url,load,cast){
      const arm=j[key+'Arm'],elbow=j[key+'ForeArm'],hand=j[key+'Hand'],start=pos(arm);
      const swing=-style[3]*Math.sin(Math.PI*Math.min(1,t/1.26))+2.31*smooth((t-1.24)/.48);
      const axis=throwing?v(.07*side,-Math.cos(swing),-Math.sin(swing)):v(sign*(.28+bend),-.87+.85*bend,style[5]*bend).normalize();
-     const goal=sip&&throwing?grip:start.clone().addScaledVector(axis,.69);
+     // Let the elbow flex slightly on the backswing, then extend through release.
+     const reachRatio=throwing ? .986-.043*Math.max(0,-Math.sin(swing)):(sip ? .88:.935);
+     const goal=sip&&throwing?grip:start.clone().addScaledVector(axis.normalize(),a.span[key]*reachRatio);
      const palm=reach(arm,elbow,hand,goal,v(sign*.54,-.74,.61));
+     // Carry the bottle with the actual wrist even at the limit of reach.
+     if(throwing&&sip)bottle.position.add(palm.clone().sub(grip));
      if(throwing&&sip&&wristQ){
        const parentQ=q().setFromRotationMatrix(new T.Matrix4().extractRotation(hand.parent.matrixWorld));
        hand.quaternion.copy(parentQ.invert().multiply(wristQ));

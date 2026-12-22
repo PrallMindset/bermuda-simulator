@@ -50,7 +50,14 @@ sub('w=b*(1-d)+Xp.hip*d+.25*f;', 'impact=Schwabing.impact(e),w=b*(1-d)+Xp.hip*d+
 sub('y*.18*u,y*.09*m),i.rotate(i.head,(o?-.25:.26)*c-.16*m,y*.46*c,y*.14*g)', 'y*.18*u,y*.09*m+.085*impact),i.rotate(i.head,(o?-.25:.26)*c-.16*m-.17*impact,y*.46*c,y*.14*g)')
 sub('P=Math.max(Xp.palm,kb.y-.42-.11*B+.22*m)', 'P=Math.max(Xp.palm,kb.y-.42-.11*B+.22*m+.07*impact)')
 sub('this.root.position.y-=o*i,this.root.updateWorldMatrix','this.root.position.y-=o*i;if(!this.sitFlat){const step=.135*Math.sin(Math.PI*i);this.root.position.x+=Math.sin(this.root.rotation.y)*step;this.root.position.z+=Math.cos(this.root.rotation.y)*step}this.root.updateWorldMatrix')
-const code=tag+'\nimport * as Schwabing from "./schwabing.mjs?v='+hash(read('assets/schwabing.mjs'))+'";\n'+src
+sub('freako.js?v=af16','freako.js?v='+hash(read('assets/freako.js')))
+sub('Bravo.shelter(this);','Bravo.shelter(this);this.bars?.list[this.inside]?.lounge?.(this,t,vn,z0,ip);')
+if(src.split('scene:mh(e.scene)').length!==3)throw Error('Avatar loaders changed')
+src=src.replaceAll('scene:mh(e.scene)','scene:fitAvatar(K7,mh(e.scene),a)')
+sub('this.applyLively(f,t,s),h>', 'this.applyLively(f,t,s),this.current==="rene"&&f.head&&(this.neckBlend=(this.neckBlend??0)+((!this.oneShot&&!this.sitting&&["idle","walk","run"].includes(t.state)?1:0)-(this.neckBlend??0))*(1-Math.exp(-16*s)),this.lvTurnBone(f.head,_s.set(1,0,0).applyQuaternion(this.root.getWorldQuaternion(Js)),.44*this.neckBlend),this.lvTurnBone(f.head,_s.set(0,0,1).applyQuaternion(this.root.getWorldQuaternion(Js)),-.19*this.neckBlend)),h>')
+sub('this.current=t,this.wanted=t;for(const[s,i]of this.rigs)','this.neckBlend=0,this.current=t,this.wanted=t;for(const[s,i]of this.rigs)')
+const fit='import {fit as fitAvatar} from "./character-fit.js?v='+hash(read('assets/character-fit.js'))+'";'
+const code=tag+'\n'+fit+'\nimport * as Schwabing from "./schwabing.mjs?v='+hash(read('assets/schwabing.mjs'))+'";\n'+src
 const version=hash(code)
 const files=[[main,code],[entry,read(entry).replace(/bermuda-game\.js\?v=\w+/,'bermuda-game.js?v='+version)],[index,read(index).replace(/bartu-start\.js\?v=\w+/,'bartu-start.js?v='+version)]]
 for(const [path,data] of files){

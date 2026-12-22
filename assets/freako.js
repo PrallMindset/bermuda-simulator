@@ -1,4 +1,4 @@
-import {actors} from './lane-cast.js?v=16';
+import {actors} from './lane-cast.js?v=f1f72b8624e5';
 import {beer,crateBeer} from './boentert.js';
 export {beer,crateBeer};
 import {deck} from './pin-deck.mjs?v=14';
@@ -132,10 +132,10 @@ export function attach(T,meta,index,ground,street,rooms,addBox,spots,roomY,artUR
     varying vec3 N,P,V;
     void main(){
       vec3 n=normalize(N),e=normalize(V),r=reflect(-e,n);
-      vec3 c=vec3(.62,.061,.009)*(.24+.64*max(0.,dot(n,normalize(vec3(-.25,.78,.55))))+.28*P.y);
-      c+=vec3(.93,.52,.19)*pow(max(0.,dot(r,normalize(vec3(-.22,.81,.56)))),30.);
-      c+=vec3(.42,.21,.08)*smoothstep(.88,.995,cos(14.*r.x))*smoothstep(.5,.91,r.y);
-      c+=vec3(.28,.11,.056)*pow(1.-abs(dot(n,e)),3.);
+      vec3 c=vec3(.41,.036,.021)*(.24+.64*max(0.,dot(n,normalize(vec3(-.25,.78,.55))))+.28*P.y);
+      c+=vec3(.28,.11,.06)*pow(max(0.,dot(r,normalize(vec3(-.22,.81,.56)))),30.);
+      c+=vec3(.085,.04,.02)*smoothstep(.88,.995,cos(14.*r.x))*smoothstep(.5,.91,r.y);
+      c+=vec3(.12,.06,.025)*pow(1.-abs(dot(n,e)),3.);
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
     }`});
@@ -203,23 +203,129 @@ export function attach(T,meta,index,ground,street,rooms,addBox,spots,roomY,artUR
       gl_FragColor=vec4(mix(vec3(.002,.001,.004),c,smoothstep(.087,.105,d)),1.);
       #include <colorspace_fragment>
     }`}));
+  function surface(w,h,draw){
+    const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'));
+    const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+    return new T.MeshBasicMaterial({map,toneMapped:false})
+  }
+  const prints=[0,1].map(n=>surface(512,704,g=>{
+    g.fillStyle=n?'#133e35':'#c94d28';g.fillRect(0,0,512,704);
+    g.fillStyle='#ffdda5';g.beginPath();g.arc(256,308,194,0,7);g.fill();
+    g.fillStyle=n?'#d75222':'#183629';
+    for(let i=-1;i<=1;i++){
+      g.save();g.translate(256+i*89,395+Math.abs(i)*25);g.rotate(i*.29);
+      const pin=new Path2D('M-29 0 Q-51 -53 -21 -128 Q-10 -160 -22 -211 A23 26 0 1 1 22 -211 Q10 -160 21 -128 Q51 -53 29 0Z');
+      g.fill(pin);g.fillStyle='#ffdda5';g.fillRect(-18,-171,36,9);g.fillRect(-18,-187,36,7);g.restore()
+    }
+    g.fillStyle='#291a18';g.beginPath();g.arc(243,405,82,0,7);g.fill();
+    g.fillStyle='#ffdda5';for(const [x,y] of [[205,380],[231,369],[228,401]]){g.beginPath();g.arc(x,y,8,0,7);g.fill()}
+    g.textAlign='center';g.font='bold 33px sans-serif';g.fillText('A M I S H   F R E A K O',256,73);
+    g.font='italic bold 82px Georgia';g.fillText(n?'Spare!':'Strike!',256,597);
+    g.font='bold 22px sans-serif';g.fillText('B O W L I N G    •    M Ü N C H E N',256,661)
+  }))
+  const walnut=surface(768,288,g=>{
+    g.fillStyle='#76361d';g.fillRect(0,0,768,288);
+    for(let j=0;j<290;j++){g.fillStyle=j%3?'#3e180f33':'#fcb76855';g.fillRect(0,j,768,1.2+.65*Math.sin(j*47))}
+    for(const x of [128,640]){const r=g.createRadialGradient(x,144,0,x,144,171);r.addColorStop(0,'#ffb341cd');r.addColorStop(1,'#fb842400');g.fillStyle=r;g.fillRect(0,0,768,288)}
+  })
+  const radial=surface(128,128,g=>{const f=g.createRadialGradient(64,64,1,64,64,64);f.addColorStop(0,'white');f.addColorStop(.4,'#ffffff50');f.addColorStop(1,'#ffffff00');g.fillStyle=f;g.fillRect(0,0,128,128)})
+  const shade=new T.MeshBasicMaterial({map:radial.map,color:0x0b0604,transparent:true,opacity:.88,depthWrite:false})
+  const bloom=new T.SpriteMaterial({map:radial.map,color:0xff9b36,blending:T.AdditiveBlending,depthWrite:false})
+  const shapes=new Map()
+  function cylinder(x,y,z,r,b,h,col){
+    const key=r/b
+    if(!shapes.has(key))shapes.set(key,new T.CylinderGeometry(key,1,1,20))
+    const part=mesh(room,shapes.get(key),paint(col),x,y,z,b,h,b)
+    if(!part.geometry.attributes.color){
+      const normal=part.geometry.attributes.normal,colors=[]
+      for(let i=0;i<normal.count;i++){const f=.81+.18*normal.getX(i)+.12*normal.getY(i);colors.push(f,f,f)}
+      part.geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+    }
+  }
+  const weave=['#ce872f','#185849'].map(color=>surface(224,224,g=>{
+    g.fillStyle=color;g.fillRect(0,0,224,224)
+    for(let i=0;i<224;i+=3){g.fillStyle='#fffbda12';g.fillRect(0,i,224,1);g.fillStyle='#1306061f';g.fillRect(i,0,1,224)}
+    g.strokeStyle='#ffda9480';g.lineWidth=2;g.strokeRect(21,21,182,182)
+    g.lineWidth=6;g.translate(112,112);g.rotate(Math.PI/4);g.strokeRect(-42,-42,84,84);g.strokeRect(-27,-27,54,54)
+    const v=g.createRadialGradient(0,-29,24,0,0,139);v.addColorStop(0,'#00000000');v.addColorStop(1,'#160500af');g.fillStyle=v;g.fillRect(-180,-180,360,360)
+  }))
   for(const side of [-1,1]){
     solid(0x18251a,side*8,2.25,-14.5,.2,4.5,29);
     for(const z of [-5.7,-14,-22])lightbox(side,z);
-    for(let j=0;j<2;j++){
-      const x=side*5.01,z=-2.06-j*2.05;
-      solid(0x341e15,x,.21,z,3.32,.42,.86);
-      solid(null,x,.68,z-.37,3.32,1,.28);
+    // Opposing benches share one table. All solids stay off the central walk.
+    const x=side*5.01,mid=-2.46;
+    for(const dir of [-1,1]){
+      const z=mid+dir*1.03;
+      solid(0x371b14,x,.188,z,3.32,.376,.86);
+      solid(null,x,.79,z+dir*.365,3.32,1.02,.27);
+      box(room,0xae6a2d,x,.105,z,3.34,.029,.87);
+      box(room,0x552416,x,.81,z+dir*.445,3.34,.95,.135);
+      box(room,0xf7b65a,x,1.285,z+dir*.411,3.34,.026,.172);
       for(let i=0;i<18;i++){
         const xx=x+(i-8.5)*.184;
-        rib(xx,.49,z,.189,.24,.89);rib(xx,.867,z-.35,.189,.76,.32);
+        rib(xx,.415,z,.189,.23,.875);rib(xx,.885,z+dir*.329,.189,.815,.29);
       }
-      solid(0xffda9b,x,.58,z+1.02,2.18,.08,.82);
-      for(let i=0;i<3;i++)box(room,i===1?0x735547:0xffe6c3,x,.54-i*.018,z+1.02,2.22,.017,.86);
-      for(const dx of [-.72,.72])solid(black,x+dx,.26,z+1.02,.1,.52,.1);
-      mesh(room,new T.CylinderGeometry(.036,.105,.25,20),0xba864f,x,.75,z+1.02);
-      mesh(room,new T.SphereGeometry(.19,24,12,0,6.284,0,1.57),0xf2bc72,x,.87,z+1.02);
-      oval(room,0xffedb5,x,.864,z+1.02,.18,.027,.18);
+      for(const end of [-1,1]){
+        const xx=x+end*1.635;
+        box(room,0x6a2f1e,xx,.355,z,.105,.68,.92);
+        box(room,0xe29d4f,xx,.705,z,.12,.024,.925);
+        const pillow=mesh(room,cushion,weave[end===dir?0:1],xx-end*.28,.733,z+dir*.074,.435,.411,.224);
+        pillow.rotation.set(-dir*.26,dir*end*.25,end*.16)
+      }
+    }
+    solid(0x56291b,x,.731,mid,2.64,.086,1.01);
+    box(room,gold,x,.733,mid,2.66,.018,1.025);
+    for(const dx of [-.88,.88]){
+      solid(black,x+dx,.36,mid,.13,.72,.135);
+      box(room,0xaf7030,x+dx,.043,mid,.48,.055,.52)
+    }
+    // Backlit walnut, brass rails and original house posters.
+    for(let i=0;i<31;i++){
+      const tone=[0x622b18,0x713421,0x894327,0x773621][i%4];
+      box(room,tone,x+(i-15)*.15,.84,-.144,.143,1.68,.084);
+      box(room,tone,side*7.84,.84,-.2-i*.15,.093,1.68,.143)
+    }
+    for(const y of [.13,1.64]){
+      box(room,gold,x,y,-.208,4.68,.033,.066);
+      box(room,gold,side*7.78,y,-2.46,.06,.033,4.68)
+    }
+    const wall=group(room,side*7.78,2.58,mid);wall.rotation.y=-side*Math.PI/2;
+    for(const [d,idx] of [[-1,0],[1,1]]){
+      const zz=d*.734;
+      box(wall,0x362017,zz,0,0,1.266,1.7,.1);
+      box(wall,0xe9a456,zz,0,.052,1.205,1.637,.014);
+      mesh(wall,plane,prints[idx],zz,0,.07,1.14,1.565);
+    }
+    mesh(room,plane,walnut,x,.776,mid,2.635,1.004).rotation.x=-Math.PI/2;
+    mesh(room,plane,shade,x,.020,mid,4.56,4.08).rotation.x=-Math.PI/2;
+    for(const dx of [-.88,.88]){
+      const px=x+dx;
+      cylinder(px,.805,mid,.106,.125,.043,0xbf7829);
+      cylinder(px,.956,mid,.021,.027,.29,0xd19340);
+      cylinder(px,1.112,mid,.105,.205,.178,0xffbd6c);
+      cylinder(px,1.028,mid,.204,.204,.019,0xffefb5);
+      cylinder(px,1.21,mid,.056,.075,.025,0xd79c43);
+      put(room,new T.Sprite(bloom),px,1.092,mid).scale.set(.96,.84,1)
+    }
+    for(const dx of [-.55,.55])for(const d of [-1,1]){
+      const xx=x+dx,zz=mid+d*.305;
+      cylinder(xx,.784,zz,.1,.1,.012,0xc4a279);
+      cylinder(xx,.88,zz,.068,.058,.176,dx*d>0?0xbd4311:0xdd8414);
+      cylinder(xx,.971,zz,.069,.069,.01,0xffce81);
+      box(room,0xffebb2,xx+.01,1.005,zz,.009,.124,.009).rotation.z=.28;
+      oval(room,0xff8138,xx+.057,.97,zz,.043,.041,.013)
+    }
+    cylinder(x,.843,mid,.181,.113,.126,0x2d5945);
+    for(let j=0;j<14;j++)oval(room,j%3?0xffbe5b:0xec9935,x+Math.sin(j*2.4)*.03*Math.sqrt(j),.935-j*.002,mid+.03*Math.sqrt(j)*Math.cos(j*2.4),.049,.033,.054);
+    for(const d of [-1,1]){
+      const xx=x+d*1.84;
+      solid(0x39211a,xx,.43,-.54,.48,.84,.48);
+      box(room,gold,xx,.816,-.54,.49,.032,.49);
+      for(let i=0;i<11;i++){
+        const a=i*2.4,r=.18+.06*Math.sin(i),h=.44+.155*Math.cos(i*3);
+        const leaf=oval(room,[0x417747,0x739449,0x275838][i%3],xx+Math.sin(a)*r,.88+h*.68,-.54+Math.cos(a)*r,.079,h,.054);
+        leaf.rotation.order='YXZ';leaf.rotation.y=a;leaf.rotation.x=.24+.57*(i%4)/3
+      }
     }
     for(const x of [side*2.95,side*7.15]){
       solid(0x102e25,x,.33,-7.2,.79,.66,1.04);
@@ -392,7 +498,7 @@ export function attach(T,meta,index,ground,street,rooms,addBox,spots,roomY,artUR
   }
   // Combine stationary details without merging animated joints, pins or balls.
   function batch(parent){
-    for(const shape of [unit,round]){
+    for(const shape of [unit,round,...shapes.values()]){
       const list=parent.children.filter(m=>m.geometry===shape&&m.material.vertexColors);
       if(list.length<3)continue;
       const instances=new T.InstancedMesh(shape,paint(0xffffff),list.length);
@@ -403,7 +509,70 @@ export function attach(T,meta,index,ground,street,rooms,addBox,spots,roomY,artUR
   for(const child of root.children)batch(child);
 
   batch(room);batch(front);
-  return {meta,room,lanes,inside:pose(0,-2.14,Math.PI),outside:pose(0,1.3),toilets:[],board:null,bouncer:null,bartender:null,wander:null,pong:null};
+  // Each pair sits opposite one another. Only load once the room is entered.
+  const places=[[-1,-1,.54,'bernie'],[1,1,-.54,'bianca'],[-1,1,.54,'keiti'],[1,-1,-.54,'genji'],[-1,-1,-.54,'amir'],[1,1,.54,'josip']].slice(0,mobile?4:6)
+  const guests=places.map(([side,d,u,id],j)=>({
+    id,d,j,side,elapsed:1,src:{pos:new T.Vector3(side*5.01+u,.92,-2.46+d*.985),facing:d>0?Math.PI:0,speed:0,state:'idle'}
+  }))
+  const hipPos=new T.Vector3(),up=new T.Vector3(0,1,0),right=new T.Vector3()
+  const wrist=new T.Vector3(),elbow=new T.Vector3(),turn=new T.Quaternion()
+  let busy=0
+  function lounge(game,dt,Avatar,activate,ik){
+    const t=game.clock
+    for(const seat of guests){
+      const {id,src,j,d,side}=seat
+      const occupied=game.avatar.current===id||game.duel?.shown?.some(peer=>peer.foe?.wanted===id)
+      if(!seat.avatar&&!seat.pending&&!occupied&&busy<(mobile?1:2)&&!(seat.retry>t)){
+        busy++;seat.pending=true
+        const avatar=new Avatar()
+        activate(id)
+        avatar.load(id,true).then(()=>{
+          if(avatar.current!==id)throw Error(id)
+          seat.avatar=avatar;avatar.root.visible=false;room.add(avatar.root)
+          const model=avatar.rigs.get(id).model
+          seat.spine=model.getObjectByName('Spine1')
+          seat.arms=['Right','Left'].map(side=>['Arm','ForeArm','Hand'].map(part=>model.getObjectByName(side+part)))
+        }).catch(e=>{seat.retry=game.clock+30;console.warn('Bowling',id,e)}).finally(()=>{seat.pending=false;busy--})
+      }
+      const a=seat.avatar
+      if(!a)continue
+      if(occupied||game.bowling){a.root.visible=false;continue}
+      seat.elapsed+=dt
+      if(a.root.visible&&seat.elapsed<1/(mobile?10:17))continue
+      const delta=Math.min(.1,seat.elapsed);seat.elapsed=0
+      a.root.visible=true;src.prev=src.pos;a.sitting=true
+      if(!seat.ready){for(let i=0;i<8;i++)a.update(src,1,.1);seat.ready=true}
+      a.update(src,1,delta)
+      const r=a.rigs.get(id)
+      if(a.nameTag)a.nameTag.visible=false
+      if(r.hips){
+        room.worldToLocal(r.hips.getWorldPosition(hipPos))
+        a.root.position.y+=.605-hipPos.y
+      }
+      const wave=t*(1.6+j*.065)+j*2.7
+      const talking=Math.sin(t*1.36+side)*d>0
+      const yaw=.13*Math.sin(wave*.67)+(j>3?side*d*.53:0)
+      right.set(1,0,0).applyQuaternion(room.getWorldQuaternion(turn)).multiplyScalar(-d)
+      if(seat.spine)a.lvTurnBone(seat.spine,right,.065+.042*Math.sin(wave))
+      a.root.getWorldQuaternion(turn)
+      for(let k=0;k<2;k++){
+        const chain=seat.arms[k]
+        if(!chain.every(Boolean))continue
+        const hand=k?1:-1
+        const pulse=k===j%2?Math.max(0,d*Math.sin(t*1.36+side))*(.62+.38*Math.sin(wave*3)):0
+        wrist.set(hand*(.185+.055*pulse),.79+.24*pulse-a.root.position.y,.265+.055*pulse)
+        a.root.localToWorld(wrist)
+        elbow.set(hand*.55,-.56,-.44).applyQuaternion(turn)
+        for(const b of chain)a.lvKeep.push([b,b.quaternion.clone()])
+        ik(...chain,wrist,elbow)
+      }
+      if(r.head){
+        a.lvTurnBone(r.head,up,yaw)
+        a.lvTurnBone(r.head,right,(talking?.046:.097)*Math.sin(wave*2.6))
+      }
+    }
+  }
+  return {meta,room,lanes,lounge,inside:pose(0,-2.14,Math.PI),outside:pose(0,1.3),toilets:[],board:null,bouncer:null,bartender:null,wander:null,pong:null};
 }
 // Display name, shirt, approach cadence, backswing, cross-step, free arm, handedness
 const cast=[
