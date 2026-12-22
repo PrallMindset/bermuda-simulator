@@ -1,3 +1,4 @@
+import {paddock} from './walachi-park.js?v=1';
 import {makeWalachiSign,lettering} from './walachi-sign.js';
 import {createVendor} from './walachi-thorsten.js';
 import {makeGrillMeat,makeWalachiFood} from './walachi-food.js';
@@ -12,26 +13,24 @@ const depth=1.135;
 const tau=Math.PI*2;
 const half=Math.PI/2;
 
-// The former Tagesbar occupied the left two of five facade bays.
-// Clear the record shop awning by shifting 29 cm towards the house door.
+// Measure from no. 74 along the street, then back to the grass/paving seam.
 export function location(building,project){
-  const {x,z,nx,nz,width}=building;
-  const along=-.3*width+.29,yaw=Math.atan2(nx,nz);
-  const [wallX,wallZ]=project(x+nz*along,z-nx*along);
-  const reach=depth-.075;
-  return {x:wallX+Math.sin(yaw)*reach,z:wallZ+Math.cos(yaw)*reach,yaw};
+  const [a,b]=project(building.x,building.z),yaw=Math.atan2(-.929,-.37);
+  const c=Math.cos(yaw),s=Math.sin(yaw);
+  return {x:a+c*19.65-s*12.56,z:b-s*19.65-c*12.56,yaw};
 }
 
-export function install(T,game,building,project,fetchModel,merge,fetchStag){
+export function install(T,game,building,project,fetchModel,merge,fetchStag,fetchDeer){
   const {x,z,yaw}=location(building,project),s=Math.sin(yaw),c=Math.cos(yaw);
   const y=game.groundAt(x+s*.62,z+c*.62);
   const root=new T.Group();
-  root.position.set(x,y,z);root.rotation.y=yaw;root.name='Walachi Hirschhoden · Türkenstraße 47';
+  root.position.set(x,y,z);root.rotation.y=yaw;root.name='Walachi Hirschhoden · Hof bei Türkenstraße 74';
   game.scene.add(root);
   // One flush counter collider keeps all of the original walking lane open.
   const back=-depth-.03,front=.105;
   game.physics.addBox(x+s*(back+front)/2,y+1.35,z+c*(back+front)/2,2.685,1.35,(front-back)/2,yaw);
 
+  const park=paddock(T,root,game,merge,fetchDeer);
   let selection=1,seller,loading,updateStall,retry=0,clock=0,wait=0;
   let stag,stagRetry=0;
   const food=i=>makeWalachiFood(T,i);
@@ -76,6 +75,7 @@ export function install(T,game,building,project,fetchModel,merge,fetchStag){
     root.visible=game.inside<0&&d<105*105;
     if(!root.visible)return;
     prepare();
+    park.update(dt,d);
     if(d<48*48&&!seller&&!loading)load();
     if(d<42*42){
       updateStall(clock,d);
@@ -120,7 +120,7 @@ export function install(T,game,building,project,fetchModel,merge,fetchStag){
     game.ui.toast('Thorsten · '+dish+' für '+euro(price)+' · An Guadn!');
     return true;
   }
-  return {root,update,load,near,prompt,next,buy,get seller(){return seller},get stag(){return stag}};
+  return {root,park,update,load,near,prompt,next,buy,get seller(){return seller},get stag(){return stag}};
 }
 
 function paint(w,h,draw){

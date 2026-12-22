@@ -20,7 +20,7 @@ const doc=globalThis.document={createElement:element,createElementNS:element,que
 const storage={getItem:()=>null,setItem(){}};
 const win={innerWidth:1280,innerHeight:720,addEventListener(){},location:{search:'',href:'https://example.test/'}};
 const load=Function('Yi','window','self','document','location','localStorage','sessionStorage','createImageBitmap',
-  'Freako','Walachi',src+`;return {T:K7,Loader:$7,decoder:jT,building:o2.bld_653,project:mi,merge:Ve,
+  'Freako','Walachi',src+`;return {T:K7,Loader:$7,decoder:jT,building:o2.bld_676,project:mi,merge:Ve,
   Game:wu,Wallet:xY,Avatar:vn,model:o3,world:$G,
   prime(j,m){Ow.set("josh",Promise.resolve(j));C5=Promise.resolve({scene:m.scene,clips:m.animations});
     Uw.set("swani",Promise.resolve(null))},
@@ -34,9 +34,9 @@ const glb=async path=>{
     data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'');
 };
 world(JSON.parse(asset('world/world.meta.json')));
-assert.equal(building.address,'Türkenstraße 47');
-assert(src.includes('t===o2.bld_653&&_===0'));
-assert(src.includes('Walachi.install(K7,this,o2.bld_653,mi,'));
+assert.equal(building.address,'Türkenstraße 74');
+assert(!src.includes('t===o2.bld_653&&_===0'));
+assert(src.includes('Walachi.install(K7,this,o2.bld_676,mi,'));
 prime(...await Promise.all(['characters/josh.glb','props/anim/josh_mixamo.glb'].map(glb)));
 for(const preset of ['','ps2/']){
   const avatar=new Avatar(),scene=new T.Scene(),boxes=[],sounds=[];
@@ -51,16 +51,16 @@ for(const preset of ['','ps2/']){
     sound:{play(id){sounds.push(id)}},duel:{fighter:{busy:false},noteAction(x){assert.equal(x,'bite')}},
     ui:{setPrompt(key,values){prompt=values},toast(v){toast=v}}};
   const store=game.walachi=Walachi.install(T,game,building,project,()=>model('thorsten'),merge,
-    ()=>glb('walachi-hirsch.glb'));
+    ()=>glb('walachi-hirsch.glb'),()=>glb('walachi-red-deer.glb'));
   const {root}=store;
-  assert.equal(boxes.length,1);
-  assert(Math.hypot(root.position.x-411.2618,root.position.z+215.6422)<.001);
-  assert(Math.hypot(boxes[0][0]-411.2618,boxes[0][2]+215.6422)<.6);
+  assert.equal(boxes.length,7);
+  assert(Math.hypot(root.position.x-488.25485,root.position.z+332.212)<.001);
+  assert(Math.hypot(boxes[0][0]-488.25485,boxes[0][2]+332.212)<.6);
   const move=(u,v)=>{
     player.pos.copy(root.localToWorld(new T.Vector3(u,.90,v)));
     player.prev.copy(player.pos);
   };
-  player.pos.set(414.6864,1.05,-224.1342);assert(!store.near()); // former stand
+  player.pos.set(411.2618,1.05,-215.6422);assert(!store.near()); // former stand
   move(3.75,.65);assert(!store.near()); // house entrance
   move(0,-.5);assert(!store.near()); // behind counter
   move(-.65,.83);assert(store.near());
@@ -68,6 +68,21 @@ for(const preset of ['','ps2/']){
   game.inside=0;store.update(1/60);assert(!store.near()&&!root.visible);game.inside=-1;
   player.skating=true;assert(!store.near());player.skating=false;
   store.update(1/60);await store.load();
+  await store.park.load();
+  const herd=store.park.herd;
+  assert.equal(herd.length,5);
+  const start=herd.map(d=>d.position.clone());
+  for(let frame=0;frame<1800;frame++){
+    store.park.update(1/24,10);
+    for(const [i,deer] of herd.entries()){
+      const {x,z}=deer.position;
+      assert(x>-10.25&&x<1.65&&z>-17.7&&z<-1.12);
+      assert(x<-4.14||z<-3.16);
+      assert(deer.morphTargetInfluences.every(Number.isFinite));
+      if(frame===72)assert(deer.position.distanceTo(start[i])>.4);
+      for(let j=0;j<i;j++)assert(deer.position.distanceTo(herd[j].position)>1.95);
+    }
+  }
   const stag=await store.stag;
   assert(stag&&stag.parent===root);
   assert.equal(root.getObjectsByProperty('name','Walachi · Hirschkopf').length,1);

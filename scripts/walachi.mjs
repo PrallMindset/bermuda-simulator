@@ -1,16 +1,14 @@
 // Patch the street hooks before shipping the generated bundle. All
 // replacements must occur once, so a change in the city cannot silently
-// remove either the use action or the generic shopfront exclusion.
+// remove the vendor or its use action.
 export function installWalachi(source){
   function edit(anchor, replacement){
     if(!source.includes(anchor)||source.indexOf(anchor)!==source.lastIndexOf(anchor))
       throw Error('Walachi anchor changed: '+anchor);
     source=source.replace(anchor,()=>replacement);
   }
-  // Only the left storefront at Türkenstraße 47 was the Tagesbar.
-  edit('(t===jo||t===Uu)&&_>v','t===o2.bld_653&&_===0||(t===jo||t===Uu)&&_>v');
   const street='this.scene.add(this.atms.group);';
-  edit(street,street+'this.walachi=Walachi.install(K7,this,o2.bld_653,mi,()=>o3("thorsten"),Ve,()=>J0.loadAsync(Cr("assets/walachi-hirsch.glb")));');
+  edit(street,street+'this.walachi=Walachi.install(K7,this,o2.bld_676,mi,()=>o3("thorsten"),Ve,()=>J0.loadAsync(Cr("assets/walachi-hirsch.glb")),()=>J0.loadAsync(Cr("assets/walachi-red-deer.glb")));');
   const frame='this.clock+=t,this.alpha=e,';
   edit(frame,frame+'this.walachi?.update(t),');
   const use='if(this.skateNear)return this.takeSkateboard();const t=this.spot;';
