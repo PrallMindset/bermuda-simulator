@@ -696,8 +696,17 @@
     </style>
     <link rel="icon" href="data:," />
     <script src="/bermuda-simulator/assets/stop-displays.js?v=1x2-1"></script>
-    <script type="module" crossorigin src="/bermuda-simulator/assets/bartu-start.js?v=fbe5a0324de2"></script>
+    <script type="module" crossorigin src="/bermuda-simulator/assets/bartu-start.js?v=311cb7c825b7"></script>
     <link rel="modulepreload" crossorigin href="/bermuda-simulator/assets/rapier-DF-pmKUu.js">
+  <style>
+      #taxi { max-height: 88dvh; overflow-y:auto; }
+      #cab-routes { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; margin:0 0 12px; }
+      #cab-routes button { flex:1 1 auto; font-size:clamp(12px,2vw,17px); padding:9px; }
+      #cab-routes button.sel { background:var(--yellow); color:#15178c; }
+      #cab-title { position:fixed; z-index:100; inset:0; pointer-events:none; display:grid; place-items:center; background:#0a1021; color:#ffe264; font:italic 900 clamp(24px,6vw,78px) var(--font); text-transform:uppercase; letter-spacing:.04em; }
+      body.cab-away #minimap { display:none!important }
+      @media(max-width:600px){ #taxi-items {flex-wrap:wrap} #taxi-items button {flex:1 1 27%} }
+    </style>
   </head>
   <body>
     <div id="love" hidden></div>
@@ -786,6 +795,7 @@
       </div>
       <div id="taxi" hidden role="dialog" aria-labelledby="taxi-text">
         <p id="taxi-text"><b>Taxifahrer:</b></p>
+        <div id="cab-routes" aria-label="Fahrziele"></div>
         <div id="taxi-items"></div>
         <div class="row"><button id="taxi-leave">Aussteigen</button></div>
         <small>◀ ▶ wählen &nbsp;·&nbsp; Y, Enter oder E: kaufen &nbsp;·&nbsp; B, Esc oder Q: aussteigen</small>
