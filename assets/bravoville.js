@@ -510,6 +510,52 @@ export function update(g,dt){
     const angle=(side?1:-1)*(dist<2.1?1.54:0);
     pivot.rotation.y+=(angle-pivot.rotation.y)*(1-Math.exp(-11*dt));
   }
+  arrangeNames(g);
+}
+
+// Keep the nearest name readable when several tables line up with the camera.
+function arrangeNames(g){
+  const p=g.grandeParty,cam=g.cam.camera;
+  if(!p?.active||!cam?.isPerspectiveCamera)return;
+  const inside=inGrande(g);
+  const candidates=[],occupied=[];
+  const pt=new g.grande.T.Vector3();
+  cam.updateMatrixWorld();
+  function bounds(sprite){
+    sprite.getWorldPosition(pt).applyMatrix4(cam.matrixWorldInverse);
+    const depth=-pt.z;
+    if(depth<.4)return;
+    pt.applyMatrix4(cam.projectionMatrix);
+    if(Math.abs(pt.x)>1.02||Math.abs(pt.y)>1.02)return;
+    return {x:pt.x,y:pt.y,w:sprite.scale.x*cam.projectionMatrix.elements[0]/(2*depth)+.009,
+      h:sprite.scale.y*cam.projectionMatrix.elements[5]/(2*depth)+.012};
+  }
+  if(p.caption?.visible){
+    const caption=bounds(p.caption);
+    if(caption)occupied.push(caption);
+  }
+  function add(a,priority){
+    const tag=a?.avatar.nameTag;
+    if(!tag||!a.group.visible)return;
+    const wasShown=tag.userData.shown;
+    tag.visible=false;tag.userData.shown=false;
+    if(!inside||a.avatar.gone)return;
+    const d=distance(a.src.pos,g.player.pos);
+    if(d>5.6)return;
+    if(!tag.userData.grande){
+      tag.scale.multiplyScalar(.72);tag.userData.grande=true;
+    }
+    const rect=bounds(tag);
+    if(rect)candidates.push({rect,tag,score:d-priority-(wasShown?.32:0)});
+  }
+  add(g.grandeRegular,3);
+  for(const m of p.list)add(m.actor,m===p.visit?.guest?3:p.chat?.duo.includes(m)?2:0);
+  candidates.sort((a,b)=>a.score-b.score);
+  for(const {rect:r,tag} of candidates){
+    if(occupied.length>=6)break;
+    if(occupied.some(b=>Math.abs(r.x-b.x)<r.w+b.w&&Math.abs(r.y-b.y)<r.h+b.h))continue;
+    occupied.push(r);tag.visible=tag.userData.shown=true;
+  }
 }
 
 // A single regular at the rounded end of the bar. The opening to the aisle stays clear.

@@ -279,6 +279,26 @@ for(const [id,name,h] of ns.browsing.customers.filter(([id])=>pr(id))){
 }
 assert.equal(party.list.filter(m=>m.on&&m.actor.avatar.sitting).length,15);
 assert.ok(party.list.some(m=>m.on&&m.speaks&&m.peer));
+// Even in a view down the full length of the room, no two names overlap.
+const camera=g.cam.camera;
+camera.aspect=16/9;camera.fov=65;camera.updateProjectionMatrix();
+for(const [x,z,tx,tz] of [[.65,-2,10,-4],[8,-.4,8,-6],[17.1,-3,1,-4]]){
+ camera.position.set(1607+x,1.9,1593+z);camera.lookAt(1607+tx,1.35,1593+tz);
+ Bravo.update(g,.05);
+ const tags=[actor,...party.list.map(m=>m.actor)].filter(a=>a.group.visible&&a.avatar.nameTag?.visible);
+ assert.ok(tags.length>0&&tags.length<=6);
+ const boxes=[];
+ for(const a of tags){
+  const tag=a.avatar.nameTag;
+  const point=tag.getWorldPosition(new T.Vector3()).applyMatrix4(camera.matrixWorldInverse);
+  const w=-tag.scale.x*camera.projectionMatrix.elements[0]/(2*point.z);
+  const h=-tag.scale.y*camera.projectionMatrix.elements[5]/(2*point.z);
+  point.applyMatrix4(camera.projectionMatrix);
+  for(const b of boxes)assert.ok(Math.abs(point.x-b.x)>w+b.w||Math.abs(point.y-b.y)>h+b.h);
+  boxes.push({x:point.x,y:point.y,w,h});
+ }
+}
+console.log('PASS unobstructed name tags from three camera angles');
 g.duel.shown=[{foe:{wanted:'darja'}},{foe:{wanted:'rene'}},{foe:{wanted:'max'},feet:{x:1,z:2}}];
 advance(2);assert.equal(count(),22);
 g.duel.shown=[];advance(2);assert.equal(count(),24);
