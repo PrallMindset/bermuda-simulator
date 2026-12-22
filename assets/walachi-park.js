@@ -1,3 +1,4 @@
+import {makeGrillMeat} from './walachi-food.js';
 // Courtyard axes relative to the counter. The notch clears the kiosk and roof.
 const perimeter=[[-11.26,-.12],[-3.14,-.12],[-3.14,-2.16],[2.65,-2.16],[2.65,-18.7],[-11.26,-18.7]];
 function fence(T,root,physics,merge){
@@ -64,7 +65,10 @@ function gait(T,g){
   const p=g.attributes.position,shapes=Array.from({length:7},()=>new T.BufferAttribute(new Float32Array(3*p.count),3));
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
-    const leg=Math.max(0,Math.min(1,(-y-.33)/.62)),front=x>-.18,side=z>0?1:-1;
+    // The exported model faces diagonally. Its two hoof pairs straddle
+    // different Z midlines. Keep all vertices of each hoof on one phase.
+    const leg=Math.max(0,Math.min(1,(-y-.41)/.54)),front=x>-.18;
+    const side=z>(front?-.112:-.225)?1:-1;
     if(leg){
       shapes[front?0:1].setXYZ(i,.177*side*leg,0,0);
       shapes[2+(front?0:2)+(side>0?0:1)].setXYZ(i,(front?1:-1)*.056*Math.sin(leg*Math.PI),.085*leg,0);
@@ -118,7 +122,79 @@ export function paddock(T,root,game,merge,fetchDeer){
       w[6]=.31+.3*Math.sin(elapsed*1.7+i)+.1*Math.sin(phase*2);
     });
   }
-  return {herd,load,update(dt,d){
+  // Divide the shared mesh into reusable chunks for the game's NPC burst.
+  let parts;
+  function fragments(stag){
+    if(!parts){
+      const g=stag.geometry,p=g.attributes.position,uv=g.attributes.uv;
+      const bins=Array.from({length:8},()=>({xyz:[],tex:[]}));
+      for(let i=0;i<g.index.count;i+=3){
+        const k=g.index.getX(i),x=p.getX(k),y=p.getY(k),z=p.getZ(k);
+        const bin=bins[y<-.38?(x>-.18?0:2)+(z>(x>-.18?-.112:-.225)?1:0):y>.28?4:x>.23?5:x<-.26?6:7];
+        for(let j=i;j<i+3;j++){
+          const n=g.index.getX(j);
+          bin.xyz.push(p.getX(n),p.getY(n),p.getZ(n));bin.tex.push(uv.getX(n),uv.getY(n));
+        }
+      }
+      parts=bins.filter(b=>b.xyz.length).map(b=>{
+        const geo=new T.BufferGeometry();
+        geo.setAttribute('position',new T.BufferAttribute(new Float32Array(b.xyz),3));
+        geo.setAttribute('uv',new T.BufferAttribute(new Float32Array(b.tex),2));
+        geo.computeVertexNormals();geo.computeBoundingBox();
+        const center=geo.boundingBox.getCenter(new T.Vector3());
+        geo.center();return {geo,center};
+      });
+    }
+    const group=new T.Group();
+    for(const {geo,center} of parts){
+      const piece=new T.Mesh(geo,stag.material);piece.position.copy(center);group.add(piece);
+    }
+    stag.updateWorldMatrix(true,false);stag.matrixWorld.decompose(group.position,group.quaternion,group.scale);
+    return group;
+  }
+  const drops=new Map(),center=new T.Vector3();
+  function distance(stag,p){
+    center.set(-.13,-.09,-.13);stag.localToWorld(center);
+    return center.distanceTo(p);
+  }
+  function hit(p){
+    return root.visible&&herd.some(d=>d.visible&&distance(d,p)<.83*d.scale.x);
+  }
+  function transform(i,p,life){
+    const stag=herd[i];
+    if(!stag?.visible||!root.visible)return false;
+    game.gibs.burst(fragments(stag),p,root.position.y+.04);
+    stag.visible=false;
+    const pair=new T.Group();pair.name='Walachi · Riesenhirschhoden';
+    for(const sign of [-1,1]){
+      const meat=makeGrillMeat(T);
+      meat.scale.setScalar(8.7);meat.rotation.set(.16,sign*.36,.08*sign);
+      meat.position.set(sign*.37,0,sign*.064);pair.add(meat);
+    }
+    pair.position.copy(stag.position);pair.position.y=.38;
+    pair.rotation.y=-.32;pair.visible=false;root.add(pair);
+    drops.set(i,{pair,age:0,life});return true;
+  }
+  function blast(p,radius,life){
+    if(!root.visible)return;
+    herd.forEach((stag,i)=>{
+      if(stag.visible&&distance(stag,p)<radius&&transform(i,p,life)&&game.duel.connected)
+        game.duel.sendEvent({t:'e',k:'deer',i,p:[p.x,p.y,p.z]});
+    });
+  }
+  function tickDrops(dt){
+    for(const [i,d] of drops){
+      const age=d.age+=dt,t=Math.max(0,age-.33);
+      d.pair.visible=t>0;
+      d.pair.scale.setScalar(Math.max(0,Math.min(1,t*4,(d.life-age)*3)));
+      d.pair.position.y=.38+Math.abs(Math.sin(t*5.3))*Math.exp(-t*2)*1.48;
+      if(age>=d.life){
+        root.remove(d.pair);herd[i].visible=true;drops.delete(i);
+      }
+    }
+  }
+  return {herd,load,hit,blast,transform,update(dt,d){
+    if(drops.size)tickDrops(dt);
     if(d>66*66)return;
     elapsed+=dt;
     if(!herd.length){load();return}

@@ -1,4 +1,5 @@
-import {paddock} from './walachi-park.js?v=1';
+import {createGuest} from './walachi-mfb.js?v=1';
+import {paddock} from './walachi-park.js?v=2';
 import {makeWalachiSign,lettering} from './walachi-sign.js';
 import {createVendor} from './walachi-thorsten.js';
 import {makeGrillMeat,makeWalachiFood} from './walachi-food.js';
@@ -20,7 +21,7 @@ export function location(building,project){
   return {x:a+c*19.65-s*12.56,z:b-s*19.65-c*12.56,yaw};
 }
 
-export function install(T,game,building,project,fetchModel,merge,fetchStag,fetchDeer){
+export function install(T,game,building,project,fetchModel,merge,fetchStag,fetchDeer,fetchGuest){
   const {x,z,yaw}=location(building,project),s=Math.sin(yaw),c=Math.cos(yaw);
   const y=game.groundAt(x+s*.62,z+c*.62);
   const root=new T.Group();
@@ -32,6 +33,24 @@ export function install(T,game,building,project,fetchModel,merge,fetchStag,fetch
 
   const park=paddock(T,root,game,merge,fetchDeer);
   let selection=1,seller,loading,updateStall,retry=0,clock=0,wait=0;
+  // The left end of the counter, outside the queue and in front of the fence.
+  const seat=new T.Vector3(-2.51,0,1.04);
+  const at=root.localToWorld(seat.clone());
+  game.physics.addBox(at.x,y+.84,at.z,.22,.84,.21,yaw);
+  let guest,guestLoad,guestRetry=0,lastPose=-1;
+  function loadGuest(){
+    if(!guestLoad&&clock>=guestRetry){
+      guestLoad=fetchGuest().then(({scene})=>{
+        guest=createGuest(T,scene,food(1));
+        guest.root.position.copy(seat);guest.root.rotation.y=.63;
+        root.add(guest.root);
+        return guest;
+      }).catch(e=>{
+        console.warn('Walachi · MFB',e);guestLoad=null;guestRetry=clock+10;
+      });
+    }
+    return guestLoad;
+  }
   let stag,stagRetry=0;
   const food=i=>makeWalachiFood(T,i);
   function prepare(){
@@ -76,6 +95,13 @@ export function install(T,game,building,project,fetchModel,merge,fetchStag,fetch
     if(!root.visible)return;
     prepare();
     park.update(dt,d);
+    if(d<58*58&&!guestLoad)loadGuest();
+    if(guest){
+      guest.root.visible=d<58*58;
+      if(guest.root.visible&&clock-lastPose>=(d<14*14?0:d<30*30?1/24:1/10)){
+        guest.update(clock);lastPose=clock;
+      }
+    }
     if(d<48*48&&!seller&&!loading)load();
     if(d<42*42){
       updateStall(clock,d);
@@ -120,7 +146,7 @@ export function install(T,game,building,project,fetchModel,merge,fetchStag,fetch
     game.ui.toast('Thorsten · '+dish+' für '+euro(price)+' · An Guadn!');
     return true;
   }
-  return {root,park,update,load,near,prompt,next,buy,get seller(){return seller},get stag(){return stag}};
+  return {root,park,loadGuest,update,load,near,prompt,next,buy,get seller(){return seller},get stag(){return stag}};
 }
 
 function paint(w,h,draw){

@@ -20,12 +20,12 @@ const doc=globalThis.document={createElement:element,createElementNS:element,que
 const storage={getItem:()=>null,setItem(){}};
 const win={innerWidth:1280,innerHeight:720,addEventListener(){},location:{search:'',href:'https://example.test/'}};
 const load=Function('Yi','window','self','document','location','localStorage','sessionStorage','createImageBitmap',
-  'Freako','Walachi',src+`;return {T:K7,Loader:$7,decoder:jT,building:o2.bld_676,project:mi,merge:Ve,
+  'Freako','Walachi',src+`;return {Gibs:YK,T:K7,Loader:$7,decoder:jT,building:o2.bld_676,project:mi,merge:Ve,
   Game:wu,Wallet:xY,Avatar:vn,model:o3,world:$G,
   prime(j,m){Ow.set("josh",Promise.resolve(j));C5=Promise.resolve({scene:m.scene,clips:m.animations});
     Uw.set("swani",Promise.resolve(null))},
   setThorsten(data){Ow.set("thorsten",Promise.resolve(data))}}`);
-const {T,Loader,decoder,building,project,merge,Game,Wallet,Avatar,model,world,prime,setThorsten}=
+const {Gibs,T,Loader,decoder,building,project,merge,Game,Wallet,Avatar,model,world,prime,setThorsten}=
   load(rapier,win,globalThis,doc,win.location,storage,storage,async()=>({width:1,height:1,close(){}}),
     {beer(){return null}},Walachi);
 const glb=async path=>{
@@ -51,9 +51,9 @@ for(const preset of ['','ps2/']){
     sound:{play(id){sounds.push(id)}},duel:{fighter:{busy:false},noteAction(x){assert.equal(x,'bite')}},
     ui:{setPrompt(key,values){prompt=values},toast(v){toast=v}}};
   const store=game.walachi=Walachi.install(T,game,building,project,()=>model('thorsten'),merge,
-    ()=>glb('walachi-hirsch.glb'),()=>glb('walachi-red-deer.glb'));
+    ()=>glb('walachi-hirsch.glb'),()=>glb('walachi-red-deer.glb'),()=>glb('npcs/mfb.glb'));
   const {root}=store;
-  assert.equal(boxes.length,7);
+  assert.equal(boxes.length,8);
   assert(Math.hypot(root.position.x-488.25485,root.position.z+332.212)<.001);
   assert(Math.hypot(boxes[0][0]-488.25485,boxes[0][2]+332.212)<.6);
   const move=(u,v)=>{
@@ -71,6 +71,23 @@ for(const preset of ['','ps2/']){
   await store.park.load();
   const herd=store.park.herd;
   assert.equal(herd.length,5);
+  const guest=await store.loadGuest();
+  assert(guest.root.getObjectByName('MFB_Zopf'));
+  guest.update(0);const low=guest.roll.position.y;
+  guest.update(1.3);assert(guest.roll.position.y>low+.24);
+  guest.update(3);assert(guest.roll.position.y<low+.04);
+  assert.equal(root.getObjectsByProperty('name','MFB · Walachi').length,1);
+  game.gibs=new Gibs({castRay:()=>-1});
+  const impact=herd[0].getWorldPosition(new T.Vector3());
+  assert(Game.prototype.rocketHits.call(game,impact,0));
+  store.park.blast(impact,3.5,6);
+  assert(game.gibs.count>=6&&!herd[0].visible);
+  assert(!store.park.hit(impact));
+  store.park.update(1,10);
+  const pair=root.getObjectByName('Walachi · Riesenhirschhoden');
+  assert(pair.visible&&pair.children.length===2);
+  store.park.update(5.1,10);
+  assert(herd.every(d=>d.visible)&&!pair.parent);
   const start=herd.map(d=>d.position.clone());
   for(let frame=0;frame<1800;frame++){
     store.park.update(1/24,10);
