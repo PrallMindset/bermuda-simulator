@@ -2,7 +2,8 @@ import * as Eject from './grande-eject.js?v=f31c55df2e84';
 import * as Talk from './person-talk.js?v=309436ccfd2a';
 import {buildCentro,updateCentro} from './bravo-centro.js?v=61ca48434b27';
 import {dressCentro} from './centro-suit.js?v=a35a60ab0351';
-export {Eject,Talk};
+import * as Reno from './reno-spray.js?v=d5d783e4f14d';
+export {Eject,Talk,Reno};
 // A separate street block in the same physics world. North is -Z.
 const X=1600,Z=1600,pi=Math.PI;
 const centroX=X+16.25,centroZ=Z+9.35;
@@ -1136,7 +1137,7 @@ function releaseGrip(a){
   else if(grip)grip.used=false;
  }
 }
-function arm(a,T,ik,left,target,obj,i=0,lift=0){
+export function arm(a,T,ik,left,target,obj,i=0,lift=0){
  const rig=a.rigs.get(a.current);
  if(!rig?.hand)return;
  if(left&&!rig.barLeft){

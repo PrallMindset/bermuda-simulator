@@ -7,12 +7,18 @@ const read=p=>readFileSync(p,'utf8');
 const hash=s=>createHash('sha256').update(s).digest('hex').slice(0,12);
 const dest='assets/bermuda-game.js',entry='assets/bartu-start.js';
 const district='assets/bravoville.js';
-let bravo=read(district);
-for(const name of ['grande-eject','person-talk','bravo-centro','centro-suit']){
- const version=name+'.js?v='+hash(read('assets/'+name+'.js'));
- bravo=bravo.replace(new RegExp(name+'[.]js[?]v=[a-f0-9]+'),version);
- if(!bravo.includes(version))throw Error('Missing module '+name);
+function versioned(file,deps){
+ let code=read(file);
+ for(const [name,value] of Object.entries(deps)){
+  const version=name+'.js?v='+hash(value||read('assets/'+name+'.js'));
+  code=code.replace(new RegExp(name+'[.]js[?]v=[a-f0-9]+'),version);
+  if(!code.includes(version))throw Error('Missing module '+name);
+ }
+ return code;
 }
+const spray='assets/reno-spray.js';
+const reno=versioned(spray,{'reno-tag':null,'reno-hand':null});
+const bravo=versioned(district,{'grande-eject':null,'person-talk':null,'bravo-centro':null,'centro-suit':null,'reno-spray':reno});
 const header='import * as Bravo from "./bravoville.js?v='+hash(bravo)+'";';
 const fox='fox-kick.js?v='+hash(read('assets/fox-kick.js'));
 const base=read(dest).replace(/fox-kick\.js\?v=[a-f0-9]+/,fox);
@@ -25,7 +31,7 @@ function cache(path,module){
  if(!source.includes(module+'?v='))throw Error('Missing '+module);
  return source.replace(new RegExp(module+'[?]v=[a-f0-9]+'),module+'?v='+version);
 }
-const outputs=[[district,bravo],[dest,code],[entry,cache(entry,'bermuda-game.js')],['index.html',cache('index.html','bartu-start.js')]];
+const outputs=[[spray,reno],[district,bravo],[dest,code],[entry,cache(entry,'bermuda-game.js')],['index.html',cache('index.html','bartu-start.js')]];
 for(const [file,value] of outputs){
  if(process.argv.includes('--check')){
    if(read(file)!==value)throw Error('Rebuild '+file);

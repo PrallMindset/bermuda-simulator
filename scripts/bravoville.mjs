@@ -37,6 +37,21 @@ export function installBravo(src){
 // Also upgrade an already composed Pages build without reapplying the taxi hooks.
 export function installGrandeGuests(src){
   const edits=[
+    ['Gs={order:["punch","kick","rose"','Gs={order:["punch","kick","spray","rose"'],
+    ['names:{punch:"Punch",kick:"Kick",bazooka:', 'names:{punch:"Punch",kick:"Kick",spray:"Spraydose",bazooka:'],
+    ['t.walkmanOn=this.walkmanOn,t}nextItem','t.walkmanOn=this.walkmanOn,t.spray=this.avatar.current==="rene"?1:0,t}nextItem'],
+    ['return s===null?null:t==="phone"?e.arrival','return s===null?null:t==="spray"?"∞":t==="phone"?e.arrival'],
+    ['function Xf(a){return a==="phone"?','function Xf(a){return a==="spray"?Bravo.Reno.icon:a==="phone"?'],
+    ['if(this.tourMenu?.active)return this.tourKey(t);','if(this.tourMenu?.active)return this.tourKey(t);if(this.reno?.local&&this.mode==="playing"&&t!=="Escape"&&t!=="PadStart")return;'],
+    ['t==="PadB"&&(this.spot?.kind==="counter"','t==="PadB"&&this.inv.selected!=="spray"&&(this.spot?.kind==="counter"'],
+    ['nextItem(t=1){return this.mode!=="playing"','nextItem(t=1){return this.reno?.local||this.mode!=="playing"'],
+    ['const t=this.inv.ensure(this.itemCounts());p2(t)?','const t=this.inv.ensure(this.itemCounts());t==="spray"?Bravo.Reno.use(this,K7):p2(t)?'],
+    ['t.busy||n||this.sunflowerTicks>0||qn(this.avatar.root)','t.busy||n||this.reno?.local||this.sunflowerTicks>0||qn(this.avatar.root)'],
+    ['this.vodkaBottleTicks>0&&!this.avatar.held','this.vodkaBottleTicks>0&&c!=="spray"&&!this.avatar.held'],
+    ['this.updateDuel(t);for(const K of this.gifts)K.apply();','this.updateDuel(t);for(const K of this.gifts)K.apply();Bravo.Reno.update(this,t,K7,ip,Bravo.arm);'],
+    ['toTitle(){this.tourMenu?.close();','toTitle(){Bravo.Reno.clear(this);this.tourMenu?.close();'],
+    ['s.k==="fire"?Fl(s.p)&&Fl(s.d):','s.k==="reno"?Bravo.Reno.valid(s):s.k==="fire"?Fl(s.p)&&Fl(s.d):'],
+    ['onNetEvent(t,e){if(t.k==="fire")','onNetEvent(t,e){if(t.k==="reno")return Bravo.Reno.receive(this,t,e,K7);if(t.k==="fire")'],
     ['guestNear(){let t=null,e=1/0;for(const s of this.guests){if(!this.sameSpace(s)||s.cur.state==="down"||s.gone||Math.abs(s.worldPos(this.tmpGuest).y-this.player.feetY)>f6.floorTolerance)continue;const i=s.dist(this.player.pos.x,this.player.pos.z),n=s.cfg.talkRadius;i<n&&(!this.spot||i<n*.6)&&i<e&&(t=s,e=i)}return t}',
      'guestNear(){return Bravo.Talk.near(this,Bravo.inGrande(this),Bravo.station(this),xo,De.list)}greetNearby(){const t=this.guestNear();if(!t)return false;Bravo.Talk.greet(this,t,u6,od,Ds.talkGap);return true}'],
     ['const e=b2(t.name);e&&this.sound.voice(e)}talkToBartender','Bravo.Talk.play(this,t.name,u6)}talkToBartender'],

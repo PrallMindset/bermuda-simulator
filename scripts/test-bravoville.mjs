@@ -6,13 +6,13 @@ registerHooks({load(url,ctx,next){
   const src=String(next(url,ctx).source);
   const start=src.indexOf('const Vf=new URLSearchParams(location.search),SX=');
   if(start<0)throw Error('Game entry changed');
-  return {format:'module',shortCircuit:true,source:src.slice(0,start)+';export {K7 as T,Kj,Xj,uY,nX,i6,wu,kY,FK,lV,aV,xY,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT,ns,pr,u6}'};
+  return {format:'module',shortCircuit:true,source:src.slice(0,start)+';export {K7 as T,Kj,Xj,uY,nX,i6,wu,kY,FK,lV,aV,xY,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT,ns,pr,u6,nd,Gs,Xf,Tm}'};
 }});
 const noop=()=>{},el=()=>({children:[],dataset:{},style:{},relList:{supports:()=>true},addEventListener:noop,append(...x){this.children.push(...x)},insertAdjacentHTML:noop,replaceChildren(){this.children=[]},remove:noop,classList:{toggle:noop,remove:noop,add:noop},getContext:()=>new Proxy({measureText:()=>({width:75}),createRadialGradient:()=>({addColorStop:noop}),createLinearGradient:()=>({addColorStop:noop})},{get:(o,k)=>o[k]??noop})});
 const ids={};globalThis.document={body:el(),createElement:el,getElementById:k=>ids[k]??=el(),addEventListener:noop,querySelectorAll:()=>[]};
 globalThis.Image=class {async decode(){} addEventListener(){}};
 globalThis.window=globalThis;globalThis.location=new URL('http://localhost/');globalThis.addEventListener=noop;globalThis.self=globalThis;
-const {T,Kj,Xj,uY,nX,i6,wu,kY,FK,lV,aV,xY,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT,ns,pr,u6}=await import('../assets/bermuda-game.js');
+const {T,Kj,Xj,uY,nX,i6,wu,kY,FK,lV,aV,xY,Bravo,Gx,bd,bm,xo,nh,zb,vn,n6,ip,$7,Ow,Qw,Uw,z0,jT,ns,pr,u6,nd,Gs,Xf,Tm}=await import('../assets/bermuda-game.js');
 await Kj();const physics=new Xj();const player=new uY(physics);const taxi=new i6(physics);
 console.log('READY',taxi.group.children.length)
 import assert from 'node:assert/strict';
@@ -688,3 +688,80 @@ for(const [i,name] of ['Michi','Vizebürgermeister'].entries()){
 g.cam.yaw=0;assert.equal(g.guestNear(),undefined);
 g.npcTargets=streetCast;g.spot=null;
 console.log('PASS Fox entrance and both doormen, controller and keyboard Y, no voice crossover');
+
+// Inventory, actual controller dispatch, rig, scenery raycasts and co-op events.
+g.inv=new nd();g.counts={};g.smokes={cigs:0};g.duel.connected=true;
+const packets=[];g.duel.sendEvent=p=>packets.push(p);
+for(const id of bd()){
+ const counts=wu.prototype.itemCounts.call({...g,avatar:{current:id}});
+ assert.equal(g.inv.available(counts).includes('spray'),id==='rene',id);
+}
+assert.equal(Gs.names.spray,'Spraydose');assert.match(Xf('spray'),/^data:image\/svg/);
+assert.ok(!g.inv.available(g.itemCounts()).includes('spray'));
+Bravo.Reno.use(g,T);assert.ok(!g.reno);
+await g.avatar.setCharacter('rene');
+assert.equal(g.avatar.current,'rene');
+g.onKey('PadRB');g.onKey('PadRB');
+assert.equal(g.inv.selected,'spray');assert.equal(nd.label('spray',g.itemCounts()),'∞');
+function sprayAt(x,z,yaw,pitch=.2,y=.14){
+ player.teleport(x,y,z,false);player.facing=yaw+Math.PI;
+ g.cam.yaw=yaw;g.cam.pitch=pitch;physics.step();Bravo.update(g,.05);
+}
+function sprayFrames(n){
+ for(let f=0;f<n;f++){
+  g.avatar.update(player,1,1/60);
+  Bravo.Reno.update(g,1/60,T,ip,Bravo.arm);
+ }
+}
+sprayAt(1605.95,1585.25,-Math.PI/2);sprayFrames(2);
+const can=g.avatar.root.getObjectByName('René · Spraydose');
+assert.ok(can?.visible);
+g.onKey('PadB');g.onKey('PadB');g.onKey('KeyR');
+assert.ok(g.reno.local);assert.equal(g.inv.selected,'spray');
+assert.equal(packets.length,1);
+const wall=g.reno.local;
+assert.ok(wall.n.x<-.99&&wall.w>2.4&&Math.abs(wall.point.x-1606.97)<.01,'Grande wall');
+sprayFrames(47);
+assert.ok(g.reno.cloud.visible&&Array.from(g.reno.cloud.geometry.attributes.position.array).every(Number.isFinite));
+assert.ok(wall.mesh.visible&&wall.mesh.scale.x>0&&wall.mesh.scale.x<wall.w);
+assert.ok(wall.mesh.geometry.attributes.uv.getX(1)<1);
+const frozen=wall.time;g.mode='paused';sprayFrames(5);assert.equal(wall.time,frozen);
+g.mode='playing';sprayFrames(58);
+assert.ok(!g.reno.local&&!g.reno.cloud.visible);
+assert.equal(wall.mesh.scale.x,wall.w);assert.equal(wall.mesh.geometry.attributes.uv.getX(1),1);
+assert.ok(wall.mesh.visible&&wall.mesh.position.x<1606.97&&wall.right.z>.99);
+sprayAt(1617.9,1608.17,Math.PI/2);
+const corner=Bravo.Reno.findSurface(g,T);
+assert.ok(corner?.n.x>.99&&corner.point.z+corner.w*.48<1609.35,'House return: '+JSON.stringify(corner));
+sprayAt(1617,1601,0);g.onKey('KeyF');sprayFrames(104);
+const road=g.reno.paint.at(-1);
+assert.ok(road.n.y>.99&&road.point.z<1601&&road.point.y<.1&&road.right.x>.99,'Pavement');
+assert.ok(wall.mesh.visible&&road.mesh.visible&&packets.length===2);
+g.onKey('KeyT');sprayFrames(1);assert.ok(!can.visible);
+g.onKey('KeyR');sprayFrames(2);assert.ok(can.visible);
+console.log('PASS René-only UI and input, hand, spray mist, progressive tag, pause, street, wall and corner');
+
+const room=new T.Group();room.position.set(45,400,23);room.rotation.y=Math.PI/4;
+const panel=new T.Mesh(new T.BoxGeometry(6,3,.1),new T.MeshStandardMaterial());
+panel.position.set(0,1.5,-1.7);room.add(panel);g.bars.list[0].room=room;scene.add(room);
+g.inside=0;sprayAt(45,23,Math.PI/4,.2,400.02);
+g.onKey('Mouse0');sprayFrames(110);
+const inside=g.reno.paint.at(-1);
+assert.ok(!wall.mesh.visible&&!road.mesh.visible&&inside.mesh.visible&&inside.inside===0);
+assert.ok(inside.n.x>.7&&inside.n.z>.7&&Math.abs(inside.n.dot(inside.right))<.001);
+g.inside=-1;sprayAt(1605.95,1585.25,-Math.PI/2);sprayFrames(2);
+assert.ok(!inside.mesh.visible&&road.mesh.visible&&wall.mesh.visible);
+await g.avatar.setCharacter('josh');sprayFrames(1);
+assert.notEqual(g.inv.ensure(g.itemCounts()),'spray');assert.ok(!can.visible);
+const msg=JSON.parse(JSON.stringify(packets[0]));
+assert.ok(Tm(msg));assert.ok(!Tm({...msg,w:200})&&!Tm({...msg,p:[1,NaN,2]})&&!Tm({...msg,d:[0,0,0]}));
+const peer={foe:{wanted:'josh'},standing:true,gotState:true,target:{x:1605.95,y:1,z:1585.25}};
+g.onNetEvent(msg,peer);assert.equal(g.reno.remote.size,0);
+peer.foe.wanted='rene';g.onNetEvent({...msg,p:[0,1,0]},peer);
+assert.equal(g.reno.remote.size,0);
+g.onNetEvent(msg,peer);g.onNetEvent(msg,peer);
+assert.equal(g.reno.remote.size,1);sprayFrames(110);
+assert.equal(g.reno.remote.size,0);assert.equal(g.reno.paint.length,3);
+assert.ok(g.reno.paint.at(-1).mesh.visible);assert.equal(packets.length,3);
+const decals=g.reno.root;Bravo.Reno.clear(g);assert.ok(!g.reno&&!decals.parent);
+console.log('PASS indoor rotated wall, character swap, co-op tag, validation, deduplication and cleanup');
