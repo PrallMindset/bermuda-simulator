@@ -1,5 +1,5 @@
 import * as Eject from './grande-eject.js?v=f31c55df2e84';
-import * as Talk from './person-talk.js?v=ac8c1751dd87';
+import * as Talk from './person-talk.js?v=b774098e2cef';
 import {buildCentro,updateCentro} from './bravo-centro.js?v=61ca48434b27';
 import {dressCentro} from './centro-suit.js?v=a35a60ab0351';
 import * as Reno from './reno-spray.js?v=d5d783e4f14d';
@@ -768,12 +768,12 @@ function arrangeNames(g){
     const caption=bounds(p.caption);
     if(caption)occupied.push(caption);
   }
-  function add(a,priority){
+  function add(a,priority,outdoor=false){
     const tag=a?.avatar.nameTag;
     if(!tag||!a.group.visible)return;
     const wasShown=tag.userData.shown;
     tag.visible=false;tag.userData.shown=false;
-    if(!inside||a.avatar.gone)return;
+    if(inside===outdoor||a.avatar.gone)return;
     const d=distance(a.src.pos,g.player.pos);
     if(d>5.6)return;
     if(!tag.userData.grande){
@@ -782,7 +782,8 @@ function arrangeNames(g){
     const rect=bounds(tag);
     if(rect)candidates.push({rect,tag,score:d-priority-(wasShown?.32:0)});
   }
-  for(const m of p.staff)add(m.actor,5);
+  for(const m of p.staff)add(m.actor,5,m.actor.model==='stabo');
+  for(const m of p.friends)add(m.actor,2,true);
   add(g.grandeRegular,3);
   for(const m of p.list)add(m.actor,m===p.visit?.guest?3:p.chat?.duo.includes(m)?2:0);
   candidates.sort((a,b)=>a.score-b.score);
@@ -945,13 +946,18 @@ function marlonHere(g,centro){
 // Use the same target for the conversation, touch controls and payment.
 // A customer can also speak diagonally across the counter, especially in the Grande.
 function contact(g){
- if(!inGrande(g)||g.mode!=='playing'||g.busy||g.serving||g.player.skating||g.player.flying||
+ if(!g.bravoBlock||g.cabTrip||g.inside>=0||g.mode!=='playing'||g.busy||g.serving||g.player.skating||g.player.flying||
     Math.abs(g.player.feetY-.14)>.35||g.duel.fighter?.busy||g.duel.fighter?.dead||
     g.avatar.sitting||g.avatar.gone||g.avatar.knock?.active||g.sitAt)return;
  const {x,z}=g.player.pos,p=g.grandeParty,centro=inCentro(g),a=g.grandeRegular;
  const yaw=Number.isFinite(g.cam.yaw)?g.cam.yaw+pi:g.player.facing;
  const fx=Math.sin(yaw),fz=Math.cos(yaw);
  const aim=q=>((q.x-x)*fx+(q.z-z)*fz)/Math.max(.01,distance(q,g.player.pos));
+ if(!inGrande(g)){
+  const host=p?.active&&p.staff.find(m=>m.actor.model==='stabo');
+  if(host&&available(host)&&distance(host.actor.src.pos,g.player.pos)<1.62&&aim(host.actor.src.pos)>.55)return host;
+  return;
+ }
  const gap=marlonHere(g,centro)?distance(a.src.pos,g.player.pos):Infinity;
  const free=gap<(centro?1.25:1.55)&&(gap<=.95||aim(a.src.pos)>.12);
  const aisle=centro?z-centroZ:z-floorZ;
@@ -959,6 +965,7 @@ function contact(g){
   if(free&&aim(a.src.pos)>.84)return a;
   let best,score=Infinity;
   for(const m of p.staff){
+   if(m.actor.model==='stabo')continue;
    const q=m.actor.src.pos,dx=Math.abs(x-q.x),dot=aim(q);
    const close=dx<(centro?.64:.80);
    if(!close&&(dx>1.4||dot<.92||distance(q,g.player.pos)>2.45))continue;
@@ -988,11 +995,19 @@ export function interact(g,voices={}){
  if(menuOpen(g,who))return order(g);
  if(handsBusy(g))return g.ui.toast('Mach erst die Hände frei.');
  const free=who===g.grandeRegular,centro=inCentro(g);
- if(free&&g.alcohol.full)return g.ui.toast('Pegel voll!');
+ const house=who.actor?.model==='stabo';
+ if((free||house)&&g.alcohol.full)return g.ui.toast('Pegel voll!');
  const a=free?who:who.actor;
  face(g,a.src.pos);
  Talk.play(g,free?'Marlon':who.name,voices);
- if(free){
+ if(house){
+  // Stabo treats the player without putting down his own drink.
+  const len=drinks[0][3],{x,z}=g.player.pos;
+  g.barTalk=null;
+  g.serving={i:0,time:0,len,server:who,centro:g.grandeParty.centro,house:true,origin:{x,z}};
+  g.drinkLock=len+handover;
+  g.ui.toast('Stabo · Geht aufs Haus!');
+ }else if(free){
   const len=drinks[0][3];
   g.barTalk=null;
   g.serving={i:0,time:0,len,free:true,centro};
@@ -1376,10 +1391,11 @@ function centroLayout(){
  circle([[9.1,2.66],[10.1,3.18]]);
  return spots;
 }
-// One shared pair, just like the other Bravo regulars. Each seat plan
+// One shared team, just like the other Bravo regulars. Each seat plan
 // specifies a staff position, then a clear guest approach on the customer side.
 function newStaff(g,Regular){
  return [
+  ['stabo','Stabo',[5.15,.85,5.15,1.95],[4.25,-.78,4.25,-1.89]],
   ['maxBravo','Max',[5.55,-6.74,5.46,-4.34],[6.73,6.42,6.73,4.98]],
   ['louisBravo','Louis',[11.12,-6.74,11.12,-4.48],[7.81,6.42,7.81,4.98]]
  ].map(([model,name,grande,centro])=>{
@@ -1456,7 +1472,7 @@ function makeParty(g,Regular,playable,customers,female){
  const walkers=list.filter(m=>!m.seat);
  // Alternate groups along the counter instead of emptying one conversation.
  walkers.sort((a,b)=>groups.get(a.group).indexOf(a)-groups.get(b.group).indexOf(b));
- return {staff:newStaff(g,Regular),list,groups,walkers,index:0,loading:0,time:0,next:3,visit:null,spoken:0,chatAt:1,served:0};
+ return {friends:patioGuests(g,Regular),pair:0,patioTime:0,staff:newStaff(g,Regular),list,groups,walkers,index:0,loading:0,time:0,next:3,visit:null,spoken:0,chatAt:1,served:0};
 }
 function loadGuest(p,m,activate){
  const a=m.actor;
@@ -1543,7 +1559,7 @@ function startVisit(g,p){
  if(!guest?.on||guest.gift||guest.actor.knock.active){p.next=p.time+.38;return}
  for(let i=0;i<p.staff.length;i++){
   const server=p.staff[(p.served+i)%p.staff.length],goal=server.aisle;
-  if(!available(server)||g.barTalk?.server===server||distance(goal,g.player.pos)<.77)continue;
+  if(server.actor.model==='stabo'||!available(server)||g.barTalk?.server===server||distance(goal,g.player.pos)<.77)continue;
   const origin=server.actor.src.pos,path=route(g,p,guest,goal,origin);
   if(!path)continue;
   p.visit={guest,server,host:server.actor.avatar,centro:p.centro,origin,path,trail:[guest.home],phase:'go',t:0,wait:0};
@@ -1831,6 +1847,170 @@ function across(ticket,a,T,ik,t,i,centro){
 function serveGuest(v,T,ik){
  across(v,v.guest.actor.avatar,T,ik,v.t,0,v.centro);
 }
+// One group follows the active Bravo venue. Reuse the four rigs across rotations.
+function patioGuests(g,Regular){
+ return ['lisa','elena','nia','aisha'].map((id,index)=>{
+  const actor=new Regular(id,0,.14,0,0,0);
+  actor.group.visible=false;
+  g.addNpcTarget({key:'bravo:'+id,root:actor.avatar.root,female:true,patio:true,
+   get here(){return actor.ready&&actor.group.visible},get down(){return actor.knock.active},
+   feet:p=>p.set(...actor.pos),hit:(...args)=>actor.hit(...args)});
+  return {actor,id,index};
+ });
+}
+function patio(g,p,dt,activate,T,close){
+ const host=p.staff.find(m=>m.actor.model==='stabo'),center=host.actor.src.pos;
+ const dir=p.centro?-1:1;
+ if(!close){for(const m of p.friends)m.actor.group.visible=false;return}
+ const ready=i=>p.friends.slice(i,i+2).every(m=>m.actor.ready);
+ const next=2-p.pair;
+ for(const m of p.friends){
+  if(!m.actor.loading&&(p.patioTime>=110||m.index<2))loadGuest(null,m,activate);
+ }
+ if(ready(p.pair)&&available(host))p.patioTime+=dt;
+ if(p.patioTime>=120-1e-8&&ready(next)){
+  p.pair=next;p.patioTime=0;
+ }
+ for(const m of p.friends){
+  const a=m.actor,src=a.src,side=m.index%2?1:-1;
+  if((m.index&2)!==p.pair||!a.ready||a.avatar.current!==m.id){
+   a.group.visible=false;continue;
+  }
+  const x=center.x+side*.97,z=center.z+dir*.42;
+  const yaw=Math.atan2(center.x-x,center.z-z);
+  if(!a.group.visible||m.venue!==p.centro){
+   Object.assign(src.pos,{x,z});Object.assign(src.prev,src.pos);
+   src.facing=yaw;m.venue=p.centro;
+  }
+  src.facing=turn(src.facing,yaw+.14*Math.sin(p.time*.91+m.index),dt*2);
+  a.update(dt,true,0);
+  if(a.avatar.nameTag)a.avatar.nameTag.visible=!inGrande(g);
+  if(a.knock.active||a.avatar.gone||g.gifts?.some(k=>k.receiver===a.avatar.root))continue;
+  m.home=src.pos;m.peer={id:'stabo',home:center};
+  m.speaks=Math.floor(p.time/3)%3===m.index%2;m.beat=p.time/3%1;
+  gesture(m,T);
+ }
+}
+function cigarette(a,T){
+ if(a.barProps.has('cigarette'))return a.barProps.get('cigarette');
+ const group=new T.Group();
+ function part(z,length,color){
+  const mesh=new T.Mesh(new T.CylinderGeometry(.005,.005,length,10),new T.MeshBasicMaterial({color}));
+  mesh.rotation.x=pi/2;mesh.position.z=z;group.add(mesh);return mesh;
+ }
+ part(-.022,.045,0xd78c42);part(.032,.064,0xfff8ec);
+ group.ember=part(.065,.005,0xff7733);
+ const shape=new T.SphereGeometry(1,7,5);
+ group.puffs=Array.from({length:12},()=>{
+  const puff=new T.Mesh(shape,new T.MeshBasicMaterial({color:0xe8e5de,transparent:true,depthWrite:false}));
+  group.add(puff);return puff;
+ });
+ a.root.add(group);a.barProps.set('cigarette',group);return group;
+}
+// Use Stabo's articulated hands. In hand coordinates +Z points along the
+// metacarpals and +Y towards the index finger, on either side.
+function patioHand(a,rig,T,ik,side,wrist,forward,thumb,pole,curls){
+ const V=T.Vector3,Q=T.Quaternion;
+ const frame=(z,y)=>{
+  z.normalize();
+  const x=y.cross(z).normalize();
+  return new Q().setFromRotationMatrix(new T.Matrix4().makeBasis(x,z.clone().cross(x),z));
+ };
+ rig.patioHands??={};
+ let h=rig.patioHands[side];
+ if(!h){
+  const bone=n=>rig.model.getObjectByName(side+n);
+  const chain=['Arm','ForeArm','Hand'].map(bone),hand=chain[2];
+  const fingers=['Index','Middle','Ring','Pinky','Thumb'].map(n=>[1,2,3].map(i=>bone('Hand'+n+i)));
+  const at=b=>hand.worldToLocal(b.getWorldPosition(new V()));
+  const basis=frame(at(fingers[1][0]),at(fingers[0][0]).sub(at(fingers[3][0]))).invert();
+  h=rig.patioHands[side]={chain,hand,fingers,basis};
+ }
+ const root=a.root.getWorldQuaternion(new Q()),pose=frame(forward,thumb);
+ const world=root.clone().multiply(pose);
+ a.barBones??=[];
+ for(const b of h.chain)a.barBones.push([b,b.quaternion.clone()]);
+ ik(...h.chain,a.root.localToWorld(wrist),pole.applyQuaternion(root));
+ h.hand.quaternion.copy(h.hand.parent.getWorldQuaternion(new Q()).invert().multiply(world).multiply(h.basis));
+ const axis=new V(0,1,0).applyQuaternion(world);
+ for(let i=0;i<5;i++){
+  for(let j=0;j<3;j++){
+   const b=h.fingers[i][j];
+   if(i===4&&side==="Left"&&j===0)a.lvTurnBone(b,new V(0,0,1).applyQuaternion(world),.54);
+   a.lvTurnBone(b,axis,curls[i][j]);
+  }
+ }
+ return h;
+}
+// The mesh uses one texture for skin and clothes. Select the fabric in
+// bind space so sleeves keep their colour even when the arms move.
+export function dressStabo(avatar,centro){
+ const model=avatar.model;
+ if(!model||avatar.current!=='stabo')return;
+ let outfit=avatar.staboOutfit;
+ if(outfit?.model!==model){
+  const body=model.getObjectByName('geometry_0');
+  if(!body?.isSkinnedMesh)return;
+  const brown=body.material,black=brown.clone();
+  black.name='Stabo · Centro';
+  black.onBeforeCompile=(shader,renderer)=>{
+   brown.onBeforeCompile(shader,renderer);
+   shader.vertexShader='varying vec3 staboBind;\n'+shader.vertexShader.replace(
+    '#include <begin_vertex>','#include <begin_vertex>\n staboBind=position;');
+   shader.fragmentShader='varying vec3 staboBind;\n'+shader.fragmentShader.replace(
+    '#include <map_fragment>',`#include <map_fragment>
+    float sideDist=abs(staboBind.x);
+    float collar=1.458+0.082*smoothstep(0.055,0.12,sideDist);
+    if(staboBind.y<collar && sideDist<0.695 && staboBind.y>0.09){
+     float lightness=dot(diffuseColor.rgb,vec3(0.2126,0.7152,0.0722));
+     float cloth=lightness/(1.0+6.0*lightness);
+     diffuseColor.rgb=vec3(0.185,0.195,0.215)*cloth;
+    }`);
+  };
+  black.customProgramCacheKey=()=>brown.customProgramCacheKey()+'-stabo-centro-1';
+  outfit=avatar.staboOutfit={model,body,brown,black};
+ }
+ outfit.body.material=centro?outfit.black:outfit.brown;
+}
+function staboPose(a,T,ik,t){
+ const rig=a.rigs.get('stabo');
+ if(!rig?.head||!rig.hand)return;
+ const phase=t%7.4,up=ease((phase-.6)/1.15)*ease((4.25-phase)/1.2);
+ const v=(...p)=>new T.Vector3(...p);
+ const local=b=>a.root.worldToLocal(b.getWorldPosition(v()));
+ const glass=prop(a,T,1);
+ const left=patioHand(a,rig,T,ik,'Left',v(.25,1.16+.013*Math.sin(t*1.6),.195),
+  v(-.27,.04,1),v(0,1,0),v(.32,-1,-.55),
+  [[-.43,-.69,-.38],[-.50,-.73,-.42],[-.43,-.65,-.42],[-.19,-.52,-.34],[-.54,-.30,-.24]]);
+ glass.rotation.y=1.6;glass.position.copy(local(left.hand)).add(v(-.084,.002,.066));
+ const cig=cigarette(a,T);cig.visible=true;
+ const mouth=v();a.mouth(rig,mouth);a.root.worldToLocal(mouth);
+ mouth.add(v(0,-.087,.059));
+ const wrist=v(-.25,1.035+.018*Math.sin(t*1.7),.155).lerp(mouth.clone().add(v(-.121,-.113,.017)),up);
+ wrist.z+=.35*up*(1-up);
+ const angle=-.78+1.66*up;
+ const right=patioHand(a,rig,T,ik,'Right',wrist,
+  v(.12+.62*up,Math.sin(angle),Math.cos(angle)-.68*up),v(-.18,Math.cos(angle),-Math.sin(angle)),
+  v(-.34,-1,-.52+.79*up),
+  [[.09,.15,.13],[.12,.18,.16],[.58,.85,.46],[.72,.88,.53],[-.14,-.18,-.21]]);
+ const gap=local(right.fingers[0][1]).lerp(local(right.fingers[1][1]),.5);
+ cig.position.copy(gap);
+ cig.rotation.set(.28,-.97+.46*up,0);
+ cig.ember.material.color.setRGB(1,.06+.36*up,.015);
+ const inv=cig.quaternion.clone().invert();
+ cig.puffs.forEach((q,i)=>{
+  const exhale=i>=6,age=exhale?(phase-3.1-(i-6)*.12)/1.65:(t*.8+i/6)%1;
+  q.visible=age>=0&&age<1;if(!q.visible)return;
+  const drift=.04*Math.sin(t*2+age*6);
+  q.position.set(drift*age+.08*age,age*(exhale?.31:.44),age*(exhale?.54:.06));
+  if(exhale)q.position.add(mouth).sub(cig.position);
+  q.position.applyQuaternion(inv);
+  if(!exhale)q.position.z+=.067;
+  q.scale.setScalar((exhale?.032:.009)+age*(exhale?.11:.056));
+  q.material.opacity=(exhale?.19:.14)*(1-age);
+ });
+}
+
 function guests(g,dt,Regular,activate,T,ik,playable,customers,female){
  const near=g.bravoBlock&&here(g.player.pos)&&g.inside<0;
  const entering=g.cabTrip?.end===stop;
@@ -1839,7 +2019,7 @@ function guests(g,dt,Regular,activate,T,ik,playable,customers,female){
   if(p?.active){
    p.active=false;p.chat=null;p.next=p.time+3;
    if(p.caption)p.caption.visible=false;
-   for(const m of p.staff){m.actor.group.visible=false;m.actor.group.removeFromParent()}
+   for(const m of [...p.staff,...p.friends]){m.actor.group.visible=false;m.actor.group.removeFromParent()}
    for(const m of p.list){m.actor.group.visible=m.on=false;m.actor.group.removeFromParent();atHome(m)}
    p.visit=null;
   }
@@ -1849,7 +2029,7 @@ function guests(g,dt,Regular,activate,T,ik,playable,customers,female){
   p=g.grandeParty=makeParty(g,Regular,playable,customers,female);
   g.grandePair=p.list.slice(0,2).map(m=>m.actor);
  }
- if(!p.active)for(const m of [...p.staff,...p.list])if(!m.actor.group.parent)g.scene.add(m.actor.group);
+ if(!p.active)for(const m of [...p.staff,...p.friends,...p.list])if(!m.actor.group.parent)g.scene.add(m.actor.group);
  p.active=true;
  setVenue(p,centroSide(g));
  const playerIds=new Set([g.avatar.current,...g.duel.shown.filter(inDistrict).map(peer=>peer.foe.wanted)]);
@@ -1863,22 +2043,28 @@ function guests(g,dt,Regular,activate,T,ik,playable,customers,female){
   a.update(dt,on,0);
   if(!on)continue;
   const avatar=a.avatar;
-  if(avatar.nameTag)avatar.nameTag.visible=inGrande(g);
+  if(a.model==='stabo')dressStabo(avatar,p.centro);
+  if(avatar.nameTag)avatar.nameTag.visible=a.model==='stabo'?!inGrande(g):inGrande(g);
   if(available(m)){
    const service=g.serving?.server===m?g.serving:null;
    const visit=p.visit?.server===m?p.visit:null;
    const customer=visit&&!service&&visit.phase!=='back'?visit.guest.actor.src.pos:g.player.pos;
    const pos=a.src.pos,angle=(customer.x-pos.x)*(p.centro?-1:1);
-   const turnTo=distance(pos,customer)<3.2?Math.max(-.55,Math.min(.55,angle*.48)):0;
+   const social=a.model==='stabo'&&!service&&distance(pos,customer)>1.65;
+   const turnTo=social ? .54*Math.sin(p.time*1.05) : distance(pos,customer)<3.2 ? Math.max(-.55,Math.min(.55,angle*.48)) : 0;
    m.turn=(m.turn||0)+(turnTo-(m.turn||0))*(1-Math.exp(-7*dt));
    const rig=avatar.rigs.get(a.model);
    if(rig?.head){
     avatar.barBones??=[];avatar.barBones.push([rig.head,rig.head.quaternion.clone()]);
-    avatar.lvTurnBone(rig.head,new T.Vector3(0,1,0),m.turn);
+    const phase=p.time%7.4;
+    const steady=a.model==='stabo' ? ease((phase-.55)/1.1)*ease((4.3-phase)/1.1) : 0;
+    avatar.lvTurnBone(rig.head,new T.Vector3(0,1,0),m.turn*(1-steady));
     if(service&&service.time<.6)avatar.lvTurnBone(rig.head,new T.Vector3(1,0,0),.18*Math.sin(pi*service.time/.6));
    }
+   if(a.model==='stabo')staboPose(avatar,T,ik,p.time);
   }
  }
+ patio(g,p,dt,activate,T,close);
  for(const m of p.list){
   const a=m.actor,eligible=!playerIds.has(a.model);
   if(eligible&&!a.loading&&p.loading<(g.mobile?2:3))loadGuest(p,m,activate);
@@ -1938,11 +2124,13 @@ export function service(g,dt,Regular,activate,T,ik,playable,customers,female){
  if(s){
   const waiting=s.server&&s.time<handover;
   const pouring=s.free&&s.time<pourTime;
-  const interrupted=(waiting||pouring)&&(!inGrande(g)||s.centro!==inCentro(g)||
+  const interrupted=s.house?waiting&&(!available(s.server)||!g.grandeParty?.active||
+    s.centro!==g.grandeParty.centro||inGrande(g)||distance(s.server.actor.src.pos,g.player.pos)>1.95||
+    distance(s.origin,g.player.pos)>1.35):(waiting||pouring)&&(!inGrande(g)||s.centro!==inCentro(g)||
    (waiting?(!available(s.server)||distance(s.origin,g.player.pos)>1.35):
     (!marlonHere(g,s.centro)||distance(m.src.pos,g.player.pos)>(s.centro?1.42:1.75))));
   if(a.gone||a.knock?.active||interrupted||g.mode==='title'){
-   if(waiting)g.wallet.refund(s.price);
+   if(waiting&&!s.house)g.wallet.refund(s.price);
    s=g.serving=null;g.drinkLock=0;
   }else s.time+=dt;
  }
@@ -1975,7 +2163,9 @@ export function service(g,dt,Regular,activate,T,ik,playable,customers,female){
     arm(a,T,ik,false,new T.Vector3(-.25,.88,.12).lerp(a.root.worldToLocal(meet.clone()),reach));
    }
   }else{
-   if(s.server)across(s,a,T,ik,s.time,s.i,s.centro);
+   if(s.house){
+    if(f>=0)sip(a,T,ik,0,f,false,1,1-ease(f*6));
+   }else if(s.server)across(s,a,T,ik,s.time,s.i,s.centro);
    else sip(a,T,ik,s.i,f,false,1,s.free?1-ease(f*6):0,meet&&a.root.worldToLocal(meet.clone()));
    if(f>.4&&!s.used){
     s.used=true;const units=drinks[s.i][2];

@@ -87,9 +87,9 @@ export function near(g,grande,station,display,dancers){
     score=weight;best={key,target,id,name:label};
   }
   for(const n of g.npcTargets){
-    if(!n.here||n.down||n.key.startsWith('cat:')||(!grande&&n.key.startsWith('bravo:')))continue;
-    // These three NPCs have their own Y interaction, including a handover.
-    if(n.key==='bravo:marlon'||n.key==='bravo:maxBravo'||n.key==='bravo:louisBravo')continue;
+    if(!n.here||n.down||n.key.startsWith('cat:')||(n.key.startsWith('bravo:')&&!!n.patio===!!grande))continue;
+    // These NPCs have their own Y interaction, including a handover.
+    if(n.key==='bravo:stabo'||n.key==='bravo:marlon'||n.key==='bravo:maxBravo'||n.key==='bravo:louisBravo')continue;
     consider(n.key,n.root,n.feet(g.tmpGuest),n);
   }
   for(const peer of g.duel.shown){

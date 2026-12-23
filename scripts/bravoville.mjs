@@ -42,9 +42,9 @@ export function installGrandeGuests(src){
   src=src.replace('if(this.greetNearby())return;if(Bravo.station(this))return Bravo.order(this);',
     'if(this.greetNearby())return;if(Bravo.station(this))return Bravo.interact(this,u6);');
   const edits=[
-    ['marlon:"assets/npcs/marlon.glb"', 'marlon:"assets/npcs/marlon.glb",maxBravo:"assets/npcs/max-bravo.glb",louisBravo:"assets/npcs/louis-bravo.glb"'],
-    ['function xo(a){return Fx(a)?', 'function xo(a){return a==="maxBravo"?"Max":a==="louisBravo"?"Louis":Fx(a)?'],
-    ['function zb(a){return Fx(a)?', 'function zb(a){return a==="maxBravo"?1.9:a==="louisBravo"?1.6:Fx(a)?'],
+    ['marlon:"assets/npcs/marlon.glb"', 'marlon:"assets/npcs/marlon.glb",stabo:"assets/npcs/stabo.glb",maxBravo:"assets/npcs/max-bravo.glb",louisBravo:"assets/npcs/louis-bravo.glb"'],
+    ['function xo(a){return Fx(a)?', 'function xo(a){return a==="stabo"?"Stabo":a==="maxBravo"?"Max":a==="louisBravo"?"Louis":Fx(a)?'],
+    ['function zb(a){return Fx(a)?', 'function zb(a){return a==="stabo"?1.8:a==="maxBravo"?1.9:a==="louisBravo"?1.6:Fx(a)?'],
     ['this.cancelSunflower(),this.drinkLock=0,this.clearDrugEffects()', 'this.cancelSunflower(),this.serving=null,this.drinkLock=0,this.clearDrugEffects()'],
     // Lift the driver's knees and angle both shins toward the pedals so his shoes clear the floor.
     ['c(e("LeftUpLeg"),e("LeftLeg"),new S(.08,-.12,1))','c(e("LeftUpLeg"),e("LeftLeg"),new S(.08,.105,1))'],
@@ -117,6 +117,7 @@ export function installGrandeGuests(src){
     if(src.includes(next))continue;
     // Schwabing adds a wave to this same greeting on composed builds.
     if(next.includes('Bravo.Talk.greet')&&src.includes(next.replace('Bravo.Talk.greet','this.avatar.salute=1;Bravo.Talk.greet')))continue;
+    if(next.includes('Bravo.Talk.greet')&&src.includes(next.replace('Bravo.Talk.greet','this.avatar.salute=1;Bravo.pairHello(this,t,Ds.talkGap)||Bravo.Talk.greet')))continue;
     if(src.split(old).length!==2)throw Error('Bravoville hook changed: '+old);
     src=src.replace(old,()=>next);
   }

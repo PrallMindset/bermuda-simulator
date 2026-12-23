@@ -227,7 +227,9 @@ const staffCast=[
  ['maxBravo','Max',1.90,'max-bravo.glb'],
  ['louisBravo','Louis',1.60,'louis-bravo.glb']
 ];
-for(const [id,name,height,file] of staffCast){
+for(const id of ['lisa','elena','nia','aisha'])Qw.set(id,read('assets/npcs/'+id+'.glb'));
+const allStaff=[...staffCast,['stabo','Stabo',1.80,'stabo.glb']];
+for(const [id,name,height,file] of allStaff){
  assert.equal(xo(id),name);assert.equal(zb(id),height);
  assert.ok(!nh(id)&&!bd().includes(id),'Staff-only character '+id);
  Qw.set(id,read('assets/npcs/'+file));
@@ -245,11 +247,11 @@ function advance(count){
 const grandeSpots=[[5.46,-4.34],[11.12,-4.48]];
 musicAt(...grandeSpots[0]);advance(1);
 const party=g.grandeParty,staff=party.staff;
-assert.equal(staff.length,2);
+assert.equal(staff.length,3);
 assert.equal(Bravo.station(g),'','No orders while the staff rigs load');
 await Promise.all([...g.grandePair,...staff.map(m=>m.actor)].map(a=>a.loading));advance(15);
 function checkStaff(){
- for(const [id,name,height] of staffCast){
+ for(const [id,name,height] of allStaff){
   const member=staff.find(m=>m.actor.model===id),a=member?.actor;
   assert.ok(a?.ready&&a.group.visible&&!a.avatar.sitting&&a.avatar.current===id,name);
   assert.ok(Math.abs(a.avatar.modelHeight()-height)<.01,name+' height');
@@ -358,6 +360,44 @@ musicAt(6,-2);advance(2);assert.ok(!g.serving);assert.equal(g.drinkLock,0);
 assert.equal(balance,0);assert.equal(units,24);assert.ok(!actor.avatar.barProps.get('stream').visible);
 await g.avatar.setCharacter('marlon');advance(1);
 assert.ok(g.avatar.barProps.get('bottle').visible&&!actor.group.visible);
+g.cam.yaw=0;musicAt(5.15,1.95);advance(2);
+const stabo=staff.find(m=>m.actor.model==='stabo').actor.avatar;
+await Promise.all(party.friends.slice(0,2).map(m=>m.actor.loading));advance(2);
+const suit=stabo.staboOutfit;
+assert.equal(suit.body.material,suit.brown);
+const duo=()=>party.friends.filter(m=>m.actor.group.visible).map(m=>m.id);
+assert.deepEqual(duo(),['lisa','elena']);
+party.patioTime=119.9;advance(1);
+await Promise.all(party.friends.map(m=>m.actor.loading));
+assert.deepEqual(duo(),['lisa','elena']);advance(1);assert.deepEqual(duo(),['nia','aisha']);
+assert.ok(stabo.barProps.get(1).visible&&stabo.barProps.get('cigarette').visible);
+assert.ok(stabo.rigs.get('stabo').patioHands.Left);
+{
+ const pos=b=>b.getWorldPosition(new T.Vector3());
+ const hands=stabo.rigs.get('stabo').patioHands;
+ const glass=stabo.barProps.get(1),cig=stabo.barProps.get('cigarette');
+ for(let i=0;i<148;i++){
+  advance(1);
+  for(const {chain,fingers} of Object.values(hands)){
+   const w=pos(chain[2]);
+   const angle=w.clone().sub(pos(chain[1])).angleTo(pos(fingers[1][0]).sub(w));
+   assert.ok(angle<Math.PI/4,'Stabo wrist bend');
+  }
+  const [index,middle]=hands.Right.fingers;
+  assert.ok(pos(cig).distanceTo(pos(index[1]).lerp(pos(middle[1]),.5))<.002);
+  const local=b=>glass.worldToLocal(pos(b));
+  const thumb=local(hands.Left.fingers[4][2]),finger=local(hands.Left.fingers[1][2]);
+  assert.ok(thumb.dot(finger)<0,'Thumb and fingers must oppose each other');
+  for(const v of [thumb,finger])assert.ok(Math.abs(Math.hypot(v.x,v.z)-.05)<.014);
+ }
+ console.log('PASS Stabo wrists, cigarette and Negroni over 148 frames');
+}
+for(const m of party.friends.filter(m=>m.actor.group.visible))assert.ok(Math.abs(m.actor.pos[1]-.14)<.001);
+assert.match(g.grandePanel.children[0].textContent,/Stabo/);
+Bravo.interact(g);assert.ok(g.serving?.house);advance(6);
+musicAt(6,-2);advance(2);assert.ok(!g.serving);assert.equal(balance,0);assert.equal(units,24);
+g.cam.yaw=0;musicAt(5.15,1.95);advance(2);Bravo.interact(g);advance(100);
+assert.ok(!g.serving);assert.equal(balance,0);assert.equal(units,27);
 console.log('PASS Grande staff, stale buttons, downed staff, six purchases, empty wallet, complimentary wine, interrupted pour');
 // Evaluate the actual skinned meshes in vessel space, including handles.
 function clearance(avatar,id,left=false){
@@ -436,7 +476,7 @@ async function populate(){
 await populate();
 assert.equal(count(),23);
 assert.equal(new Set(party.list.map(m=>m.actor.model)).size,24);
-assert.equal(g.npcTargets.length,27);
+assert.equal(g.npcTargets.length,32);
 assert.ok(!g.npcByKey.has('bravo:max'),'Max no longer duplicates himself as a guest');
 for(const id of [...bd(),...women]){
  if(id==='max')continue;
@@ -520,7 +560,7 @@ musicAt(2.56,-5.65);player.facing=0;await populate();
 assert.equal(count(),24);assert.equal(actor.group.visible,false);
 observe();
 leave();
-assert.equal(g.npcTargets.length,27);
+assert.equal(g.npcTargets.length,32);
 console.log('PASS roster, seating, drinks, paths, dialogue, return, co-op and repeat visits');
 
 // The first full meter is enough, even on entry. The final sip still finishes.
@@ -721,9 +761,10 @@ checkCentroMiddle();
 assert.ok(emerald.colorSpace===T.SRGBColorSpace&&!emerald.flipY);
 checkStaff();
 assert.equal(count(),23);
-assert.equal(g.npcTargets.filter(n=>n.here).length,26);
+assert.equal(g.npcTargets.filter(n=>n.here).length,29);
 for(const {actor:a} of staff){
  const {x,z}=a.src.pos;
+ if(a.model==='stabo'){assert.ok(z<1609.35);continue}
  assert.ok(z>1609.35+6.07&&z<1609.35+7.5,'Staff behind Centro counter');
  for(const [ox,oz,w,d] of g.centro.obstacles){
   assert.ok(Math.abs(x-ox)>w+.2||Math.abs(z-oz)>d+.2,'Centro staff clear of furniture '+a.model);
@@ -781,6 +822,11 @@ for(const [i,key] of ['PadY','KeyY','KeyE','KeyZ'].entries()){
  advance(94);assert.ok(!g.serving);
 }
 assert.ok(g.alcohol.level>drinkBefore);
+centroAt(4.25,-1.89);g.cam.yaw=Math.PI;advance(2);
+assert.equal(suit.body.material,suit.black);
+assert.equal(suit.black.map,suit.brown.map);
+const beforeStabo=g.alcohol.level;g.onKey("PadY");assert.ok(g.serving?.house);advance(100);
+assert.ok(!g.serving);assert.equal(balance,0);assert.ok(g.alcohol.level>beforeStabo);
 centroAt(6.6,2.38);assert.equal(Bravo.station(g),'');
 const levelBefore=g.alcohol.level;
 g.clock+=3;observe();
@@ -820,7 +866,7 @@ g.grandeKick.time=8.45;g.stepBar();
 assert.ok(!Bravo.inGrande(g)&&!g.busy&&Math.abs(player.pos.x-1623.5)<.01&&Math.abs(player.pos.z-1606.94)<.01);
 g.alcohol.sober();musicAt(4.5,-3.18);advance(3);
 assert.ok(!party.centro&&Bravo.inGrande(g)&&!Bravo.inCentro(g));
-assert.equal(body.material,grandeMaterial);assert.equal(g.npcTargets.length,27);checkStaff();
+assert.equal(suit.body.material,suit.brown);assert.equal(body.material,grandeMaterial);assert.equal(g.npcTargets.length,32);checkStaff();
 for(const [i,m] of party.list.entries()){
  const [id,x,z,y]=initial[i];
  assert.ok(m.actor.model===id&&x===m.home.x&&z===m.home.z&&Math.abs(m.actor.src.pos.y-y)<.001,id);
