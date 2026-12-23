@@ -1,7 +1,7 @@
 // Both sports, every character and all shops ship in the same versioned module.
 const load = document.getElementById('loading-text');
 try {
-  await import('./bermuda-game.js?v=53f2842ef868');
+  await import('./bermuda-game.js?v=caaf5a94013d');
   const badge = document.getElementById('board-build');
   if (badge) badge.hidden = false;
 } catch (error) {

@@ -1621,6 +1621,8 @@ export function foxCorner(g,f){
  const [lx,lz]=f.w.nodes[7],[nx,nz]=f.w.nodes[6];
  const yaw=Math.atan2(nx-lx,nz-lz);
  f.w.placeAt(7,yaw);f.syncBody();f.allowOut=false;
+ // A finished greeting or recovery must not start a walk to the next bar node.
+ f.w.pickTarget=function(){this.state='idle';this.t=2;this.facing=yaw};
  // A single, jitter-free spot lets the normal walker continue running its
  // knockdown, player substitution and animation code without drifting.
  walkers.path={...walkers.path,nodes:[[x+dx*scale,z+dz*scale]],edges:[]};
