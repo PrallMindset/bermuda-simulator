@@ -1340,7 +1340,7 @@ function partyLayout(){
   });
  }
  table(13.8,-5.3,['bernie','rene','josip']);
- table(5.3,-8.55,['thao','jimmy','timbojones']);
+ table(5.3,-8.55,['thao','freako','timbojones']);
  table(11.3,-8.55,['beck','rodach','keiti']);
  table(16.2,-1.71,['amir','genji','tim']);
  for(const [id,x,side] of [['bianca',4.92,1],['jj',4.92,-1],['wera',5.71,1]]){
@@ -1353,7 +1353,7 @@ function partyLayout(){
  }
  circle([['alina',1.14,-5.42],['pippo',1.11,-6.52],['jona',2.24,-6.77]]);
  circle([['josh',6.16,-4.53],['thorsten',7.67,-4.54]]);
- circle([['darja',10.13,-4.56],['freako',11.99,-4.66],['aloisa',11.94,-3.76],['antoinette',10.58,-3.77]]);
+ circle([['darja',10.13,-4.56],['jimmy',11.99,-4.66],['aloisa',11.94,-3.76],['antoinette',10.58,-3.77]]);
  return seats;
 }
 function centroLayout(){
@@ -1431,7 +1431,7 @@ function makeParty(g,Regular,playable,customers,female){
   const x=floorX+h.x,z=floorZ+h.z;
   const actor=new Regular(h.id,x,h.high?.43:.14,z,h.yaw,0);
   const index=list.length;
-  const member={actor,home:{x,z},yaw:h.yaw,seat:!!h.seat,high:!!h.high,
+  const member={id:h.id,actor,home:{x,z},yaw:h.yaw,seat:!!h.seat,high:!!h.high,
    group:h.group,index,drink:index<2?1:(index*5+2)%drinks.length,
    elapsed:0,on:false,served:false};
   list.push(member);
@@ -1593,6 +1593,88 @@ function stepVisit(g,p,dt){
  if(v.phase==='pour'&&v.t>=5.85)goBack(g,p,v);
 }
 // Speakers exchange short lines in turn. Only the nearest conversation is subtitled.
+// One beat per speaker. Keep the two original actors, including hit targets.
+const banter=[
+ ['Hebst du mir den Platz frei?', 'Für dich sogar den ganzen Abend.'],
+ ['Du schaust schon wieder so.', 'Ich mag, wenn du lachst.'],
+ ['Noch eine Runde Bowling?', 'Nur wenn du mich gewinnen lässt.'],
+ ['Kommst du öfter hierher?', 'Seit du hier bist, ja.'],
+ ['Ich hab den besten Platz hier.', 'Weil ich neben dir bin?'],
+ ['Du bist heute ganz schön charmant.', 'Heute? Ich übe seit Wochen.']
+];
+function flirt(p,f,t){
+ const i=p.flirtCount??0;
+ p.flirtCount=(i+1)%banter.length;
+ return {duo:i%2?[t,f]:[f,t],lines:banter[i]};
+}
+function crush(a,b){
+ return a==='freako'&&b==='thao'||a==='thao'&&b==='freako';
+}
+export function foxCorner(g,f){
+ const walkers=g.foxStrollers.find(d=>d.cast.models[0]==='thao');
+ const nodes=walkers?.path.nodes;
+ // Last point of the quiet side branch, away from the door and the stairs.
+ if(!nodes?.[7]||!nodes[6]||!f.w.nodes[7])return;
+ const [x,z]=nodes[7],dx=nodes[6][0]-x,dz=nodes[6][1]-z;
+ const d=Math.hypot(dx,dz);if(d<.78)return;
+ const scale=Math.min(1,1.08/d);
+ const [lx,lz]=f.w.nodes[7],[nx,nz]=f.w.nodes[6];
+ const yaw=Math.atan2(nx-lx,nz-lz);
+ f.w.placeAt(7,yaw);f.syncBody();f.allowOut=false;
+ // A single, jitter-free spot lets the normal walker continue running its
+ // knockdown, player substitution and animation code without drifting.
+ walkers.path={...walkers.path,nodes:[[x+dx*scale,z+dz*scale]],edges:[]};
+ walkers.cast.jitter=0;
+ g.foxPair={f,walkers,yaw,face:Math.atan2(-dx,-dz),next:0};
+}
+export function foxFlirt(g,T,locked){
+ const p=g.foxPair;if(!p)return;
+ const {f,walkers}=p,w=f.w,m=walkers.list[0],now=g.clock;
+ if(p.caption)p.caption.visible=false;
+ if(w.state==='idle'||w.state==='drink'){w.t=Math.max(w.t,.5);w.facing=p.yaw}
+ if(g.inside!==f.bar||!m){p.chat=null;return}
+ const a=m.avatar;
+ if(!m.knock.active&&!locked(a.root))m.src.facing=p.face;
+ if(!f.present||f.outside||f.goneT>0||w.state==='down'||m.knock.active||
+    !f.view.skull||!walkers.hereAt(0)||a.current!=='thao'||a.gone||
+    locked(f.view.root)||locked(a.root)||g.mode!=='playing'||g.busy||
+    w.state==='talk'||Talk.listening(g)||g.askReply>0||
+    g.gifts?.some(k=>k.receiver===a.root||k.receiver===f.view.root)||
+    Math.abs(g.player.pos.y-m.src.pos.y)>1.45||distance(g.player.pos,m.src.pos)>4.4){
+   p.chat=null;return;
+ }
+ if(!p.chat&&now>=p.next){
+   p.chat={...flirt(p,'freako','thao'),at:now};p.next=now+14;
+ }
+ const c=p.chat;if(!c)return;
+ const t=now-c.at;
+ if(t<0||t>=5.3){p.chat=null;return}
+ const i=t<2.65?0:1,u=(t%2.65)/2.65,alpha=ease(8*u)*ease(7*(1-u));
+ const isF=c.duo[i]==='freako',head=a.rigs.get('thao')?.head;
+ if(!head)return;
+ const nod=Math.sin(u*pi*2)*alpha;
+ a.lvTurnBone(head,new T.Vector3(Math.cos(p.face),0,-Math.sin(p.face)),(isF?.12:.055)*nod);
+ a.lvTurnBone(head,new T.Vector3(Math.sin(p.face),0,Math.cos(p.face)),.085*alpha);
+ if(f.view.motion){
+   f.view.motion.save(f.view.skull);
+   f.view.skull.rotateX((isF?.065:.105)*nod);
+ }
+ bubble(g,p,T,isF?f.view.skull:head,c.lines[i],alpha);
+}
+export function pairHello(g,person,gap){
+ if(!crush(g.avatar.current,person.id))return false;
+ if(g.personReply?.key===person.key&&g.clock-g.personReply.start<gap)return true;
+ const freako=person.id==='freako';
+ const lines=freako?['Thao, ich hab dir den Platz freigehalten.','Noch eine Runde? Diesmal nur wir zwei.','Du bist mein Lieblingsgrund, hier zu sein.']:
+   ['Na, Freako. Schon auf mich gewartet?','Du schuldest mir noch einen Tanz.','Setz dich zu mir, du Charmeur.'];
+ const index=g.pairGreeting??0;
+ g.pairGreeting=(index+1)%lines.length;
+ g.personReply={id:person.id,key:person.key,start:g.clock,until:g.clock+2.7};
+ person.guest?.talk(g.player.pos.x,g.player.pos.z,2.7);
+ g.ui.toast(person.name+' · '+lines[index]);
+ return true;
+}
+
 const chats=[
  ['Wer hat den Song angemacht?', 'Marlon. Schon zum dritten Mal.'],
  ['Nachher noch ins Fox?', 'Ja, ich ruf uns ein Taxi.'],
@@ -1604,6 +1686,11 @@ const chats=[
  ['Wo wart ihr vorher?', 'Nur kurz im Russian Cousin.']
 ];
 function speech(g,p,T,who,words,alpha){
+ const root=who.actor.avatar;
+ const head=root.rigs.get(root.current)?.head;
+ if(head)bubble(g,p,T,head,words,alpha);
+}
+function bubble(g,p,T,head,words,alpha){
  let tag=p.caption;
  if(!tag){
   const canvas=document.createElement('canvas');canvas.width=768;canvas.height=96;
@@ -1619,9 +1706,7 @@ function speech(g,p,T,who,words,alpha){
   ctx.strokeText(words,384,48,738);ctx.fillStyle='#fff7e2';ctx.fillText(words,384,48,738);
   tag.material.map.needsUpdate=true;
  }
- const root=who.actor.avatar;
- const head=root.rigs.get(root.current)?.head;
- if(!head)return;
+
  head.getWorldPosition(tag.position);tag.position.y+=.72;
  tag.material.opacity=alpha;tag.visible=true;
 }
@@ -1630,6 +1715,8 @@ function conversations(g,p,T){
  let best=4.5,nearest;
  for(const [id,members] of p.groups){
   const present=members.filter(m=>m.on&&!m.gift&&!m.actor.knock.active&&m!==p.visit?.guest);
+  const paired=present.length>=2&&crush(present[0].id,present[1].id);
+  if(paired&&present.length>2)present.length=2;
   const duration=2.8+(id%5)*.136;
   const beat=(p.time+id*.727)/duration;
   const speaker=present[Math.floor(beat)%present.length];
@@ -1654,9 +1741,14 @@ function conversations(g,p,T){
  }
  if(!inGrande(g)||g.mode!=='playing'||g.serving||station(g)||g.busy){p.chat=null;return}
  if(!p.chat&&nearest&&p.time>=p.chatAt){
+  if(crush(nearest[0].id,nearest[1].id)){
+   const f=nearest.find(m=>m.id==='freako'),t=nearest.find(m=>m.id==='thao');
+   p.chat={at:p.time,...flirt(p,f,t)};
+  }else{
   const i=p.spoken++%nearest.length;
   p.chat={at:p.time,duo:[nearest[i],nearest[(i+1)%nearest.length]],lines:chats[(p.spoken-1)%chats.length]};
-  p.chatAt=p.time+10;
+  }
+  p.chatAt=p.time+12;
  }
  const c=p.chat;if(!c)return;
  const t=p.time-c.at;
@@ -1677,7 +1769,13 @@ function gesture(m,T){
  const yaw=a.root.rotation.y,look=Math.max(-.57,Math.min(.57,turn(yaw,angle,1)-yaw));
  const f=m.beat,w=ease(f*4)*ease((1-f)*4),beat=Math.sin(f*pi*4+m.index)*w;
  const up=new T.Vector3(0,1,0),right=new T.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
- if(m.spine)a.lvTurnBone(m.spine,up,.24*look+.055*beat);
+ const together=crush(m.id,m.peer.id);
+ if(together){
+   const tilt=new T.Vector3(Math.sin(yaw),0,Math.cos(yaw));
+   a.lvTurnBone(rig.head,tilt,(m.speaks?.05:-.105)*w);
+   if(m.spine)a.lvTurnBone(m.spine,right,.065*w);
+ }
+ if(m.spine)a.lvTurnBone(m.spine,up,(together?.52:.24)*look+.055*beat);
  a.lvTurnBone(rig.head,up,.72*look+.065*beat);
  a.lvTurnBone(rig.head,right,m.speaks?.065*beat:.13*ease((f-.52)*7)*ease((.96-f)*7)*Math.sin(f*22));
  if(m.speaks&&m.elbow&&m.upper){
@@ -1805,7 +1903,8 @@ function guests(g,dt,Regular,activate,T,ik,playable,customers,female){
   avatar.sitting=m.seat&&!a.knock.active;
   if(!v){
    const peer=m.peer?.home;
-   const yaw=peer&&!m.seat?Math.atan2(peer.x-m.home.x,peer.z-m.home.z):m.yaw;
+   let yaw=peer&&!m.seat?Math.atan2(peer.x-m.home.x,peer.z-m.home.z):m.yaw;
+   if(peer&&crush(m.id,m.peer.id))yaw=turn(m.yaw,Math.atan2(peer.x-m.home.x,peer.z-m.home.z),.66);
    src.facing=turn(src.facing,yaw,elapsed*2);
   }
   a.update(elapsed,true,0);
