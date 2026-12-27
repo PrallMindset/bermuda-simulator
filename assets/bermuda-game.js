@@ -15653,7 +15653,7 @@ function skipHiddenRooms(rooms){
    };
  }
 }
-import * as AmonClub from "./amon-club.js?v=a146325005b2";
+import * as AmonClub from "./amon-club.js?v=cf7a4b83f7ad";
 class wu{
 quality=2;frameSeconds=0;samples=0;fastWindows=0;
 phoneFrame(dt){

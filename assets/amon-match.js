@@ -118,18 +118,53 @@ function umpire(pads,solo,onSound){
  return {m,tick,command,restart(){m.pts=[0,0];m.server=1-m.win;m.win=-1;ready()}}
 }
 
-// Contact sounds from short filtered noise impulses, with no external audio.
+// Ten isolated contacts share a single PCM file. Preload on hall entry so the
+// first serve plays immediately. Network messages carry only the contact type.
+const contactBanks=new WeakMap()
+export function warmContacts(ctx){
+ if(!ctx?.decodeAudioData)return
+ const previous=contactBanks.get(ctx)
+ if(previous&&performance.now()<previous.retryAfter)return
+ const bank={buffer:null,retryAfter:Infinity}
+ contactBanks.set(ctx,bank)
+ ;(async()=>{
+   const response=await fetch(new URL('./audio/amon-table-tennis.wav',import.meta.url))
+   if(!response.ok)throw Error('Table tennis audio '+response.status)
+   const buffer=await ctx.decodeAudioData(await response.arrayBuffer())
+   if(buffer.duration<1.596)throw Error('Incomplete table tennis audio')
+   bank.buffer=buffer
+ })().catch(()=>{bank.retryAfter=performance.now()+30000})
+}
 function clicks(existing,sfx){
  let ctx=existing
+ warmContacts(ctx)
+ const last=new Map()
  function unlock(){
    try{
-     if(!ctx&&window.AudioContext)ctx=new AudioContext()
+     if(!ctx&&window.AudioContext){ctx=new AudioContext();warmContacts(ctx)}
      if(ctx?.state==='suspended')ctx.resume().catch(()=>{})
    }catch{}
  }
  const cache=new Map()
  function play(fx){
    if(!ctx||ctx.state!=='running')return
+   const bank=contactBanks.get(ctx)
+   if(bank?.buffer&&[1,2,4].includes(fx)){
+     // Four bat strikes, four table bounces, two smashes. Never queue
+     // a late impact if the recording is still loading.
+     const base=fx===4?8:fx===2?4:0,count=fx===4?2:4
+     const previous=last.get(fx)
+     let slot=base+Math.floor(Math.random()*(previous===undefined?count:count-1))
+     if(previous!==undefined&&slot>=previous)slot++
+     last.set(fx,slot)
+     const src=ctx.createBufferSource(),gain=ctx.createGain()
+     src.buffer=bank.buffer
+     gain.gain.value=fx===4 ? .76 : fx===2 ? .32 : .49
+     src.connect(gain);gain.connect(sfx||ctx.destination)
+     src.start(0,slot*.16,.155)
+     return
+   }
+   // Original point cue, also a fallback if the recording is unavailable.
    if(!cache.has(fx)){
      const secs=fx===5 ? .12:.062,n=Math.floor(ctx.sampleRate*secs)
      const buf=ctx.createBuffer(1,n,ctx.sampleRate),a=buf.getChannelData(0)

@@ -1,6 +1,6 @@
 import {createFront} from './amon-front.js?v=fd822b7a75eb'
 import {createHall} from './amon-hall.js?v=ff8c45530cee'
-import {startMatch} from './amon-match.js?v=e4b36a5c6fc8'
+import {startMatch,warmContacts} from './amon-match.js?v=543e77ffd4f4'
 import {join,presence,valid,receive,drop} from './amon-net.js?v=c51a505ed09f'
 export {valid,receive,drop}
 
@@ -167,6 +167,7 @@ export function enter(g){
   if(g.touch?.update(false))g.resize()
   g.radio?.stop()
   g.sound.unlock()
+  warmContacts(g.sound.ctx)
   g.sound.play('door')
   input.holdA()
   people.add(avatar.root,avatar.fx,shadow)
