@@ -314,9 +314,11 @@ export function createHall(T,root,url,beer){
  mesh(stage,plane,basic({map:paint(512,92,(q,w,h)=>{
    q.fillStyle='#103748';q.fillRect(0,0,w,h);q.fillStyle='#ffedcd';q.textAlign='center';q.font='bold 64px sans-serif';q.fillText('AUSGANG',256,68)
  })}),0,3.61,7.01,2.35,.42).rotation.y=pi
- add(root,new T.HemisphereLight(0xe4f6ff,0xacc7ff,1.63))
- add(root,new T.DirectionalLight(0xffefd7,1.56),-6,9,5)
- add(root,new T.DirectionalLight(0x66ccff,1.87),4,5,-9)
+ // Keep lighting local when moving the set between the bar and match scenes.
+ const fill=add(root,new T.HemisphereLight(0xe4f6ff,0xacc7ff,1.63),0,1,0)
+ const key=add(root,new T.DirectionalLight(0xffefd7,1.56),-6,9,5)
+ const rimLight=add(root,new T.DirectionalLight(0x66ccff,1.87),4,5,-9)
+ root.add(key.target,rimLight.target)
  // Smooth ice caps on eroded volcanic rock. Vertex tint shades fissures and the waterline.
  const stone=new T.TextureLoader().load(url("amon-rock.jpg"))
  stone.colorSpace=T.SRGBColorSpace;stone.wrapS=stone.wrapT=T.RepeatWrapping;stone.anisotropy=4
@@ -580,5 +582,5 @@ export function createHall(T,root,url,beer){
    }
  }
  update(0,0)
- return {update,addPenguin,addSwani,waiters:servers.map(s=>s.base)}
+ return {update,addPenguin,addSwani,fill,waiters:servers.map(s=>s.base)}
 }
