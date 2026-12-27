@@ -1375,7 +1375,7 @@ function arena(T){
  }
  return {draw,dispose(){people.forEach(p=>p.model?.dispose());dispose()},replace(i,model){let p=people[i];p.model?.dispose();p.model=model;p.root.add(model.group)}}
 }
-const roster=Object.entries({Josh:1.9,Marlon:2,René:1.75,Thorsten:1.9,Bernie:1.84,Max:1.9,Thao:1.7,Freako:1.86,Beck:1.82,Jona:1.9,Tim:1.82,Amir:1.75,Josip:1.9,Pippo:1.82,Jimmy:1.6,Antoinette:1.75,Aloisa:1.75,Keiti:1.65,Bianca:1.65,Genji:1.78,Rodach:1.82,Timbojones:1.8,JJ:1.82}).map(([name,height])=>({name,height,id:name.toLowerCase().replace('é','e').replace(/^aloisa$/,'aloisa-shoes-fixed')}))
+const roster=Object.entries({Josh:1.9,Marlon:2,René:1.83,Thorsten:1.9,Bernie:1.84,Max:1.9,Thao:1.7,Freako:1.86,Beck:1.82,Jona:1.9,Tim:1.82,Amir:1.75,Josip:1.9,Pippo:1.82,Jimmy:1.6,Antoinette:1.75,Aloisa:1.75,Keiti:1.65,Bianca:1.65,Genji:1.78,Rodach:1.82,Timbojones:1.8,JJ:1.82}).map(([name,height])=>({name,height,id:name.toLowerCase().replace('é','e').replace(/^aloisa$/,'aloisa-shoes-fixed')}))
 async function avatar(T,bytes,height,decode){
  const v=new DataView(bytes),end=20+v.getUint32(12,true),a=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,20,end-20)))
  const V=(...x)=>new T.Vector3(...x),Q=()=>new T.Quaternion(),group=new T.Group()
@@ -1994,7 +1994,7 @@ export function enter(game,T,preview=false){
  const stopKeys=()=>{keys.clear();actions.fill(0);strongTap=touchRun=false;stick.fill(0);stickId=null;knob.style.transform=''}
  const picks=[0,1],pickers=[],status=$('#load'),cardsUI=$('#roster')
  let serial=[0,0],ready=[false,false],fail=[false,false]
- const url=(id,ext)=>'./assets/'+(ext==='webp'?'fox-poses':['josh','thorsten'].includes(id)?'characters':'npcs')+'/'+id+'.'+ext
+ const url=(id,ext)=>id==='rene'&&ext==='glb'?'./assets/npcs/rene.glb?v=d38d611a6b00':'./assets/'+(ext==='webp'?'fox-poses':['josh','thorsten'].includes(id)?'characters':'npcs')+'/'+id+'.'+ext
  function update(){
   status.textContent=fail.some(Boolean)?'Ladefehler · Bitte neu wählen':ready.every(Boolean)?'': 'Kämpfer laden …'
   for(let [n,b] of Array.from($('#choices').children).entries())b.disabled=!ready.every(Boolean)&&n<6
@@ -2004,7 +2004,10 @@ export function enter(game,T,preview=false){
   picks[i]=n;ready[i]=fail[i]=false;update()
   let sel=pickers[i];sel.value=n
   let img=sel.previousElementSibling
-  img.style.backgroundImage='url("'+url(p.id,'webp')+'")'
+  const portrait=p.id==='rene'
+  img.style.backgroundImage='url("'+(portrait?'./assets/ui/title/rene.jpg?v=d38d611a6b00':url(p.id,'webp'))+'")'
+  img.style.backgroundSize=portrait?'cover':''
+  img.style.backgroundPosition=portrait?'center top':''
   try{
    if(context){
     let res=await fetch(url(p.id,'glb'))

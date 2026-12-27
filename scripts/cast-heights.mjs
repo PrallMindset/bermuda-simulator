@@ -2,8 +2,9 @@
 // René's copy of the shared Fox preset, leaving the other guests alone.
 export function installHeights(src){
   const rene='Yu("rene","René","Alles easy.",37,6)';
+  src=src.replace('I_={...'+rene+',height:1.75}', 'I_='+rene);
   const edits=[
-    ['I_='+rene, 'I_={...'+rene+',height:1.75}'],
+    ['I_='+rene, 'I_={...'+rene+',height:1.83}'],
     ['model:"marlon",name:"Marlon",height:1.85,', 'model:"marlon",name:"Marlon",height:2,']
   ];
   for(const [old,next] of edits){

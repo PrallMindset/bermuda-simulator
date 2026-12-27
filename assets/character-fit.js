@@ -21,7 +21,7 @@ function finish(m){
  f.customProgramCacheKey=()=>'bermuda-fabric-1'
  finishes.set(m,f);return f
 }
-function skin(T,src,pairs){
+function skin(T,src,pairs,id){
  const saved=meshes.get(src)
  if(saved)return saved
  const g=new T.BufferGeometry()
@@ -45,6 +45,14 @@ function skin(T,src,pairs){
  for(let k=0;k<(faces?faces.length:N);k+=3){
    const a=faces?faces[k]:k,b=faces?faces[k+1]:k+1,c=faces?faces[k+2]:k+2
    link(a,b);link(b,c);link(c,a)
+ }
+ // René's trouser seams have separate UV vertices at the same position.
+ // Give both sides the same helper weights when his knees bend.
+ if(id==='rene'){
+   const seams=new Map(),p=src.attributes.position
+   const key=i=>p.getX(i)+','+p.getY(i)+','+p.getZ(i)
+   for(let i=0;i<N;i++)if(border[i]>=0)seams.set(key(i),border[i])
+   for(let i=0;i<N;i++)border[i]=seams.get(key(i))??-1
  }
  const row=[0,0,0,0],idx=[0,0,0,0]
  for(let i=0;i<N;i++){
@@ -102,7 +110,7 @@ export function fit(T,root,id){
      pairs.push({a,b,h:bones.length,share});bones.push(h);inv.push(inv[b].clone())
    }
    if(!pairs.length)continue
-   o.geometry=skin(T,o.geometry,pairs)
+   o.geometry=skin(T,o.geometry,pairs,id)
    o.skeleton=new T.Skeleton(bones,inv)
    o.material=Array.isArray(o.material)?o.material.map(finish):finish(o.material)
  }

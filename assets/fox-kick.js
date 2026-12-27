@@ -2,6 +2,8 @@ export function enter(g,index){
   if(index>=0&&index!==g.inside)g.foxKick=null;
 }
 export function tick(g,dt){
+  // René alone is exempt from all alcohol-related bar expulsions.
+  if(g.avatar.current==='rene'){g.foxKick=null;return false}
   const bar=g.bars?.list?.[g.inside];
   if(!g.foxKick&&bar?.meta?.id==='fox'&&g.doorT<0&&g.alcohol.full&&!g.avatar.gone){
     // Beer pong can fill the meter while the minigame owns the controls.

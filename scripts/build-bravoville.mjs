@@ -18,7 +18,7 @@ function versioned(file,deps){
  return code;
 }
 const spray='assets/reno-spray.js';
-const reno=versioned(spray,{'reno-tag':null,'reno-hand':null});
+const reno=versioned(spray,{'reno-tag':null,'reno-hand':null,'reno-art':null});
 const cab='assets/cab-passenger.js';
 const passenger=versioned(cab,{'cab-door':null});
 const bravo=versioned(district,{'cab-passenger':passenger,'grande-eject':null,'person-talk':null,'bravo-centro':null,'centro-suit':null,'reno-spray':reno});
@@ -26,7 +26,15 @@ const header='import * as Bravo from "./bravoville.js?v='+hash(bravo)+'";';
 const fox='fox-kick.js?v='+hash(read('assets/fox-kick.js'));
 const base=read(dest).replace(/fox-kick\.js\?v=[a-f0-9]+/,fox);
 if(!base.includes(fox))throw Error('Missing Fox ejection scene');
-const code=installHeights(base.includes('import * as Bravo from ')?installGrandeGuests(base).replace(/import \* as Bravo from "\.\/bravoville\.js\?v=[a-f0-9]+";/,header):installBravo(base).replace('import * as FoxKick',header+'\nimport * as FoxKick'));
+// Stabo, the ring and Amon extend the original guest, input and co-op hooks.
+// Reapplying the older installer to that build duplicates staff and controls.
+const composed=base.includes('a==="stabo"?"Stabo"')&&
+ ['Bravo.service(','Bravo.Talk.near(','Bravo.interact(','Bravo.Reno.use(',
+  'Bravo.Reno.update(','Bravo.Reno.valid(','Bravo.Reno.receive(','Bravo.Reno.clear(']
+ .every(hook=>base.includes(hook));
+const code=installHeights(base.includes('import * as Bravo from ')?
+ (composed?base:installGrandeGuests(base)).replace(/import \* as Bravo from "\.\/bravoville\.js\?v=[a-f0-9]+";/,header):
+ installBravo(base).replace('import * as FoxKick',header+'\nimport * as FoxKick'));
 if(!code.includes(header)||!code.includes('Bravo.clubMusic(this)'))throw Error('Missing Bravoville integration');
 const version=hash(code);
 function cache(path,module){

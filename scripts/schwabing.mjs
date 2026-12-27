@@ -54,8 +54,6 @@ sub('freako.js?v=af16','freako.js?v='+hash(read('assets/freako.js')))
 sub('Bravo.shelter(this);','Bravo.shelter(this);this.bars?.list[this.inside]?.lounge?.(this,t,vn,z0,ip);')
 if(src.split('scene:mh(e.scene)').length!==3)throw Error('Avatar loaders changed')
 src=src.replaceAll('scene:mh(e.scene)','scene:fitAvatar(K7,mh(e.scene),a)')
-sub('this.applyLively(f,t,s),h>', 'this.applyLively(f,t,s),this.current==="rene"&&f.head&&(this.neckBlend=(this.neckBlend??0)+((!this.oneShot&&!this.sitting&&["idle","walk","run"].includes(t.state)?1:0)-(this.neckBlend??0))*(1-Math.exp(-16*s)),this.lvTurnBone(f.head,_s.set(1,0,0).applyQuaternion(this.root.getWorldQuaternion(Js)),.44*this.neckBlend),this.lvTurnBone(f.head,_s.set(0,0,1).applyQuaternion(this.root.getWorldQuaternion(Js)),-.19*this.neckBlend)),h>')
-sub('this.current=t,this.wanted=t;for(const[s,i]of this.rigs)','this.neckBlend=0,this.current=t,this.wanted=t;for(const[s,i]of this.rigs)')
 const fit='import {fit as fitAvatar} from "./character-fit.js?v='+hash(read('assets/character-fit.js'))+'";'
 const code=tag+'\n'+fit+'\nimport * as Schwabing from "./schwabing.mjs?v='+hash(read('assets/schwabing.mjs'))+'";\n'+src
 const version=hash(code)

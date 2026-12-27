@@ -1,8 +1,8 @@
-import * as Eject from './grande-eject.js?v=f31c55df2e84';
+import * as Eject from './grande-eject.js?v=f48414961154';
 import * as Talk from './person-talk.js?v=b774098e2cef';
 import {buildCentro,updateCentro} from './bravo-centro.js?v=61ca48434b27';
 import {dressCentro} from './centro-suit.js?v=a35a60ab0351';
-import * as Reno from './reno-spray.js?v=d5d783e4f14d';
+import * as Reno from './reno-spray.js?v=1f3667bc5467';
 import * as Cab from './cab-passenger.js?v=aed9d7612c73';
 export {Eject,Talk,Reno,Cab};
 // A separate street block in the same physics world. North is -Z.
@@ -1296,7 +1296,6 @@ function sip(a,T,ik,i,f,seated=false,fill=1,reach=0,meeting=null){
  const axis=new T.Vector3(1,0,0).applyQuaternion(a.root.getWorldQuaternion(new T.Quaternion())).applyQuaternion(rig.head.parent.getWorldQuaternion(new T.Quaternion()).invert());
  rig.head.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(axis,nod));
  a.mouth(rig,mouth);a.root.worldToLocal(mouth);
- if(a.current==='rene')mouth.copy(a.root.worldToLocal(rig.head.getWorldPosition(new T.Vector3()))).add(new T.Vector3(0,.002,.006).applyAxisAngle(new T.Vector3(1,0,0),nod));
  obj.rotation.set(-[.93,.89,1.19,.47,.97,.73][i]*tilt,0,swirl*.18*Math.sin(f*33));
  const lip=new T.Vector3(0,[.134,.053,.034,.128,.088,.1][i],-([.034,.049,.036,.047,.05,.077][i])).applyQuaternion(obj.quaternion);
  const target=new T.Vector3(-.207+swirl*.025*Math.sin(f*24),seated?1.008+(a.grandeHigh?.29:0)-a.root.position.y:1.075+swirl*.058,(seated?.371:.32)+swirl*.032*Math.cos(f*24));

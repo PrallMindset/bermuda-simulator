@@ -23,6 +23,8 @@ function outside(g){
  g.cam.yaw=centro?pi:-pi/2;g.cam.pitch=.18;g.cam.snap();
 }
 export function tick(g,dt,inside){
+  // René alone is exempt from all alcohol-related bar expulsions.
+  if(g.avatar.current==='rene'){g.grandeKick=null;return false}
  let k=g.grandeKick;
  if(!k){
   if(!inside||!g.alcohol.full||g.busy||g.duel.fighter.busy||g.avatar.gone||
