@@ -1994,7 +1994,7 @@ export function enter(game,T,preview=false){
  const stopKeys=()=>{keys.clear();actions.fill(0);strongTap=touchRun=false;stick.fill(0);stickId=null;knob.style.transform=''}
  const picks=[0,1],pickers=[],status=$('#load'),cardsUI=$('#roster')
  let serial=[0,0],ready=[false,false],fail=[false,false]
- const url=(id,ext)=>id==='rene'&&ext==='glb'?'./assets/npcs/rene.glb?v=d38d611a6b00':'./assets/'+(ext==='webp'?'fox-poses':['josh','thorsten'].includes(id)?'characters':'npcs')+'/'+id+'.'+ext
+ const url=(id,ext)=>id==='rene'&&ext==='glb'?'./assets/npcs/rene-183-meshy.glb?v=d38d611a6b00':'./assets/'+(ext==='webp'?'fox-poses':['josh','thorsten'].includes(id)?'characters':'npcs')+'/'+id+'.'+ext
  function update(){
   status.textContent=fail.some(Boolean)?'Ladefehler · Bitte neu wählen':ready.every(Boolean)?'': 'Kämpfer laden …'
   for(let [n,b] of Array.from($('#choices').children).entries())b.disabled=!ready.every(Boolean)&&n<6
@@ -2005,7 +2005,7 @@ export function enter(game,T,preview=false){
   let sel=pickers[i];sel.value=n
   let img=sel.previousElementSibling
   const portrait=p.id==='rene'
-  img.style.backgroundImage='url("'+(portrait?'./assets/ui/title/rene.jpg?v=d38d611a6b00':url(p.id,'webp'))+'")'
+  img.style.backgroundImage='url("'+(portrait?'./assets/ui/title/rene-183-meshy.jpg?v=d38d611a6b00':url(p.id,'webp'))+'")'
   img.style.backgroundSize=portrait?'cover':''
   img.style.backgroundPosition=portrait?'center top':''
   try{
