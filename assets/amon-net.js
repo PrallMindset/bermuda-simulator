@@ -1,6 +1,6 @@
 // One arbiter per Bermuda lobby. Only the host grants seats. A player can
 // occupy one table; two independent matches may run in the same lobby.
-const games=new WeakMap(),host='h',lease=8500
+const games=new WeakMap(),host='h',lease=8500,inviteLease=120000
 const now=()=>performance.now()
 const player=x=>x===host||typeof x==='string'&&/^g[1-9]\d{0,8}$/.test(x)
 const number=x=>x===host?1:1+Number(x.slice(1))
@@ -69,8 +69,10 @@ function release(r,table,who,why){
     tell(r,s.id,{op:'end',table,req:s.req,why})
 }
 function expire(r){
-  const cutoff=now()-lease
   for(const table of [0,1]){
+    // Sharing an invite can suspend the browser's animation loop. Give
+    // a lone player time to come back, while keeping active games responsive.
+    const cutoff=now()-(r.tables[table].length===1?inviteLease:lease)
     const stale=r.tables[table].find(s=>s.last<cutoff)
     if(stale)release(r,table,stale.id,'timeout')
   }
@@ -156,7 +158,7 @@ export function join(g,table,callbacks){
     // connects; connected is false in that case, but the wire is usable.
     if(!s.id&&g.duel.myId)s.id=g.duel.myId
     if(!r.wire||g.duel.transport!==r.wire||s.id!==g.duel.myId||
-       time-s.ack>lease+900||(s.active&&time-s.received>lease))
+       time-s.ack>(s.granted&&!s.active?inviteLease:lease)+900||(s.active&&time-s.received>lease))
       s.problem=reason.timeout
     if(s.problem){dispose();callbacks.end(s.problem);return}
     if(!player(s.id))return

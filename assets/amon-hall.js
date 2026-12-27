@@ -475,9 +475,6 @@ export function createHall(T,root,url,beer){
  }
  batch(stage)
  const servers=[]
- const glass=standard({color:0xc2eaff,roughness:.08,transparent:true,opacity:.32,depthWrite:false,side:T.DoubleSide})
- const cup=lathe([[.004,.088],[.036,.102],[.049,.135],[.045,.19],[.04,.201],[.038,.202],[.042,.192],[.043,.148],[0,.143]],28)
- const stem=lathe([[0,0],[.043,0],[.043,.005],[.009,.013],[.004,.088],[.032,.101]],24)
  for(let i=0;i<3;i++){
    const {base,body,feet}=penguin(true)
    root.add(base)
@@ -487,19 +484,20 @@ export function createHall(T,root,url,beer){
    const tray=group(base,.414,.632,.058)
    mesh(tray,lathe([[0,-.021],[.2,-.019],[.224,.011],[.222,.017],[.214,.017],[.197,0],[0,0]],28),0xc3ced8,0,0,0,1,1,1,gloss)
    mesh(tray,new T.TorusGeometry(.221,.005,6,32),gold,0,.012,0,1,1,1,gloss).rotation.x=pi/2
-   mesh(tray,stem,0xd3f2ff,.086,0,0,1,1,1,gloss)
-   mesh(tray,cup,glass,.086,0,0)
-   mesh(tray,new T.TorusGeometry(.039,.0013,6,24),0xd3f2ff,.086,.202,0,1,1,1,gloss).rotation.x=pi/2
-   mesh(tray,lathe([[0,0],[.03,.007],[.041,.019],[.046,.034],[.043,.067],[0,.067]]),0xfba814,.086,.101,0,1,1,1,gloss)
-   mesh(tray,pipe,warm,.086,.168,0,.086,.002,.086,lit)
-   for(let j=0;j<12;j++){
-     const a=j*2.4
-     mesh(tray,small,warm,.086+Math.cos(a)*.045,.13+j*.003,Math.sin(a)*.045,.003,.003,.003,lit)
-   }
    const bottle=beer()
    if(bottle)add(tray,bottle,-.076,.002,0).scale.setScalar(1.09)
    batch(tray)
    servers.push({base,body,feet,tray,grip:tray.position.clone(),phase:[-.32,1.06,2.96][i],stride:i,motion:0})
+ }
+ // Keep all six original Fox glass materials, including their separate alpha
+ // passes. Attach the drink after geometry batching, directly on the tray.
+ function addSwani(source){
+   if(!source?.isObject3D)return
+   for(const s of servers){
+     if(s.swani)continue
+     const cup=s.swani=add(s.tray,source.clone(true),.085,.002,.013)
+     cup.name='Swani · Fox'
+   }
  }
  // The static Meshy model has a level left flipper. Add relative footfall and
  // head-turn shapes once and share the vertex data between the three servers.
@@ -582,5 +580,5 @@ export function createHall(T,root,url,beer){
    }
  }
  update(0,0)
- return {update,addPenguin,waiters:servers.map(s=>s.base)}
+ return {update,addPenguin,addSwani,waiters:servers.map(s=>s.base)}
 }

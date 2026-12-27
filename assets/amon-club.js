@@ -1,7 +1,7 @@
 import {createFront} from './amon-front.js?v=fd822b7a75eb'
-import {createHall} from './amon-hall.js?v=9aea9f47e4b6'
+import {createHall} from './amon-hall.js?v=ff8c45530cee'
 import {startMatch} from './amon-match.js?v=e4b36a5c6fc8'
-import {join,presence,valid,receive,drop} from './amon-net.js?v=058a7ea70bc2'
+import {join,presence,valid,receive,drop} from './amon-net.js?v=c51a505ed09f'
 export {valid,receive,drop}
 
 const url=name=>new URL('./'+name,import.meta.url).href
@@ -30,12 +30,14 @@ export function arrive(g){
   enter(g)
   return true
 }
-function interior(kit){
+function interior(kit,swani){
   const {T}=kit,scene=new T.Scene(),root=new T.Group(),people=new T.Group()
   scene.add(root,people)
   scene.background=new T.Color(0x0b1629)
   scene.fog=new T.Fog(0x192f4c,16,40)
   const hall=createHall(T,root,url,kit.beer)
+  if(swani)hall.addSwani(swani)
+  else kit.load(url('props/swani.glb')).then(m=>hall.addSwani(m.scene)).catch(e=>console.warn('Fox-Glas',e))
   kit.load(url('amon-penguin.glb')).then(m=>hall.addPenguin(m.scene)).catch(e=>console.warn('Pinguin',e))
   const c=document.createElement('canvas');c.width=c.height=64
   const q=c.getContext('2d'),r=q.createRadialGradient(32,32,1,32,32,32)
@@ -150,7 +152,7 @@ function controls(g){
 export function enter(g){
   if(g.club)return
   const kit=g.amonKit,{T}=kit
-  const {scene,root,people,hall,shadow,camera}=g.amonRoom??=interior(kit)
+  const {scene,root,people,hall,shadow,camera}=g.amonRoom??=interior(kit,g.avatar.swani)
   const {ui,axis,pan,stick,hint,action,panel,wallet,toast,back,dispose}=controls(g)
   const avatar=g.avatar,src=person(kit,0,4.55),others=new Map(),input=g.input
   const bodyParent=avatar.root.parent,fxParent=avatar.fx.parent
@@ -297,6 +299,11 @@ export function enter(g){
       return
     }
     if(confirm)return interact()
+    if(['KeyR','KeyT','PadRB','PadLB'].includes(k)&&g.inv.swani>0&&g.alcohol.carried>0){
+      g.inv.selected=g.inv.selected==='swani'?'beer':'swani'
+      show(g.inv.selected==='swani'?'Swani':'Böntertbräu')
+      return
+    }
     if(k==='KeyF'||k==='PadX'){
       if(g.alcohol.full)return show('Pegel voll')
       if(g.inv.selected==='swani'&&g.inv.swani>0)g.drinkSwani()
@@ -389,6 +396,9 @@ export function enter(g){
         }
         const u=Math.sin(yaw),v=Math.cos(yaw),step=dt*(state.sprint?4.8:2.32),pos=src.pos
         move(src,pos.x+(v*state.moveX-u*state.moveY)*step,pos.z-(u*state.moveX+v*state.moveY)*step,dt)
+        const item=g.inv.selected
+        avatar.armed=false;avatar.held='';avatar.callTime=-1
+        avatar.carry=item==='swani'&&g.inv.swani>0?'swani':item==='beer'&&g.alcohol.carried>0?'beer':''
         avatar.update(src,1,dt)
         shadow.position.set(pos.x,.009,pos.z)
         const visible=follow(camera,src,yaw,tilt,g.canvas)
