@@ -245,7 +245,7 @@ function openPanel(g,T,kit,root,room,hall,animate,spot,invite){
       g.lobbyCode(id)
     }
     joining={time:0}
-    options('Tisch '+(table+1),'Verbindung zur Bermuda-Lobby wird aufgebaut …',[])
+    options('Tisch '+(table+1),'Verbindung zur Prall City-Lobby wird aufgebaut …',[])
   }
   function waitForLobby(dt){
     joining.time+=dt

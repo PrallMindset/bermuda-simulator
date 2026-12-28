@@ -11,7 +11,7 @@ const src=part('const qt={',',ir={roll:')+';const '+part('qT={',',eI={')+';const
  part('function nc(){','const Ow=new Map')+part('function yI(){','const Qw=new Map')+part('function bm(a)','const hI=')+
  part('function bd(){','function zb(a)')+part('function j1(a)','const Gi=')+
  part('const vt=a=>document.getElementById(a);class wY','setPrompt(t,e){')+'} class S {'+
- part('onKey(t){if(this.tourMenu','itemCounts(){const t=this.counts;')+part('cycleCharacter(t){','toTitle(){this.tourMenu')+
+ part('onKey(t){','itemCounts(){const t=this.counts;')+part('cycleCharacter(t){','toTitle(){')+
  '}return {Ui:wY,Session:S,bd,xo,bm}';
 function node(tag='div',hidden=false){
  return {tag,hidden,children:[],dataset:{},on:{},scrollTop:0,style:{setProperty(k,v){this[k]=v}},

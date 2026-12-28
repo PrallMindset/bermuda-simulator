@@ -15,8 +15,8 @@ const src=part('const BermudaMotion','import{z as Yi}')+part('const qt={','const
   part('const lr=$t.grind','function gA(')+part('const Df=qt.height/2','const pY=Math.round')+
   'class Session{'+part('skateCharge=0;skateBtn={};','get skateState()')+
   part('skateReset(){this.skateCharge=', 'skateBail(){this.combo.fail()')+
-  part('onKey(t){if(this.tourMenu?.active','itemCounts(){const t=this.counts;')+
-  part('advance(t){this.stepWalkman()','render(t,e){if(this.tourMenu?.active)')+
+  part('onKey(t){','itemCounts(){const t=this.counts;')+
+  part('advance(t){this.stepWalkman()','render(t,e){this.graphics')+
   part('fixedStep(){if(this.tourMenu?.active||this.mode!=="playing")','this.reloadT=Math.max(0,this.reloadT-Ae.fixedDt)')+'}}'+
   'class Snow{'+part('practiceKey(t){const e=this.run','restart(t=this.run.alpine')+
   part('stepPose(){const t=this.run','draw(t,e,s,i=1,n=0)')+'}';
@@ -36,7 +36,7 @@ export function setup(sim=false){
     asking:-1,atmOpen:-1,casinoOpen:-1,basket:[],overlay:{visible:false}
   });
   input.board=make(game);
-  if (sim!==null) input.board.setSim(sim);
+  if (sim!==null) input.board.setSim?.(sim);
   function tick(){input.sample(game.inState);return structuredClone(game.inState)}
   function draw(dt=1/120){now+=1000*dt;input.consumeLook(dt,{})}
   function key(code,pressed){callbacks[pressed?'keydown':'keyup']({code,preventDefault(){},repeat:false})}
@@ -49,7 +49,7 @@ export function setup(sim=false){
   // Small DOM stand-ins supply geometry and dispatch the original pointer handlers.
   function touch(){
     yo.active=true;
-    const controller=Object.create(Touch.prototype);
+    const controller=Object.assign(Object.create(Touch.prototype),{releases:[]});
     function control(left,top,width){
       const events={}, classList=new Set(), knob={style:{}};
       classList.remove=classList.delete;

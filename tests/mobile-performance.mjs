@@ -15,7 +15,7 @@ for(let i=0;i<640;i++)phone.phoneFrame(1/60);
 assert.deepEqual(changes,[1,.8,1,1.15]);
 phone.canvas.clientWidth=1300;
 assert(phone.pixelRatio(900)**2*1300*900<=600001);
-const skip=Function('return '+extract('function skipHiddenRooms(rooms)','class wu{'))();
+const skip=Function('return '+extract('function skipHiddenRooms(rooms)','\n}\n')+'}')();
 let calls=0;
 const room={visible:false,updateMatrixWorld(force){assert.equal(force,true);calls++}};
 skip({children:[room]});room.updateMatrixWorld(true);assert.equal(calls,0);

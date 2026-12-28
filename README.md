@@ -1,4 +1,4 @@
-# Bermuda Simulator
+# Prall City
 
 [Im Browser spielen](https://prallmindset.github.io/bermuda-simulator/)
 

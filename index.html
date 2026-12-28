@@ -5,7 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <title>Bermuda Simulator</title>
+    <meta name="apple-mobile-web-app-title" content="Prall City" />
+    <meta name="application-name" content="Prall City" />
+    <title>Prall City</title>
     <style>
       :root {
         --ink: #f4f1ea;
@@ -568,7 +570,6 @@
       #help .keys b { color: var(--yellow); }
       #help .small { color: #d9d2c0; font-size: 17px; }
       #title-logo { position: absolute; left: 150px; top: 40px; width: 1040px; height: 300px; }
-      #title-logo text { font: italic 900 150px var(--retro); paint-order: stroke fill; stroke-linejoin: round; }
       #title-sub { position: absolute; left: 142px; top: 365px; width: 1030px; display: flex; align-items: center; gap: 22px; font: 700 26px/1 var(--pixel); letter-spacing: 0.32em; color: #eaf6ff; text-shadow: 0 2px 0 #1a1b8c,0 0 .25em #15178c; white-space: nowrap; }
       #title-sub::before, #title-sub::after { content: ''; flex: 1; height: 3px; background: linear-gradient(90deg, rgba(255,255,255,0), #ffffff 40%, #9fe8ff); }
       #title-sub::after { transform: scaleX(-1); }
@@ -694,9 +695,9 @@
       #pause .vol-row {grid-template-columns:5em minmax(0,1fr) 3.2em}
       #pause .vol-row input {min-width:0}
     </style>
-    <link rel="icon" href="data:," />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315178c'/%3E%3Cpath fill='white' fill-rule='evenodd' d='M9 6H25L28 10L26 18L22 21H13L11 27H4ZM15 11L14 16H20L21 11Z'/%3E%3C/svg%3E" />
     <script src="/bermuda-simulator/assets/stop-displays.js?v=1x2-1"></script>
-    <script type="module" crossorigin src="/bermuda-simulator/assets/bartu-start.js?v=magda01"></script>
+    <script type="module" crossorigin src="/bermuda-simulator/assets/bartu-start.js?v=f38c73766d92"></script>
     <link rel="modulepreload" crossorigin href="/bermuda-simulator/assets/rapier-DF-pmKUu.js">
   <style>
       #taxi { max-height: 88dvh; overflow-y:auto; }
@@ -876,17 +877,43 @@
         <div class="deco star" aria-hidden="true" style="left: 1010px; top: 60px"></div>
         <div class="deco star" aria-hidden="true" style="left: 180px; top: 250px; transform: scale(0.7)"></div>
         <div class="deco star" aria-hidden="true" style="left: 1500px; top: 380px; transform: scale(0.6)"></div>
-        <svg id="title-logo" viewBox="0 0 1040 300" role="img" aria-label="Bermuda Simulator">
+        <svg id="title-logo" viewBox="0 0 1064 300" role="img" aria-label="Prall City">
+          <title>Prall City</title>
           <defs>
-            <linearGradient id="lg-chrome" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" /><stop offset="0.45" stop-color="#dfe9ff" /><stop offset="0.55" stop-color="#7f9bff" /><stop offset="0.62" stop-color="#f2f7ff" /><stop offset="1" stop-color="#aebfff" /></linearGradient>
-            <linearGradient id="lg-ice" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" /><stop offset="0.5" stop-color="#9fe8ff" /><stop offset="0.56" stop-color="#19a8f0" /><stop offset="1" stop-color="#e8fbff" /></linearGradient>
+            <linearGradient id="lg-chrome" x2="0" y2="1">
+              <stop stop-color="#fff"/><stop offset=".43" stop-color="#dfe9ff"/><stop offset=".5" stop-color="#94aaff"/>
+              <stop offset=".51" stop-color="#698aff"/><stop offset=".7" stop-color="#ebf6ff"/><stop offset="1" stop-color="#bacbff"/>
+            </linearGradient>
+            <linearGradient id="lg-ice" x2="0" y2="1">
+              <stop stop-color="#fff"/><stop offset=".48" stop-color="#9fe8ff"/><stop offset=".5" stop-color="#19a8f0"/><stop offset="1" stop-color="#e8fbff"/>
+            </linearGradient>
+            <!-- Outlined lettering keeps the same proportions on phones and desktop. -->
+            <path id="lg-prall" fill-rule="evenodd" d="
+              M0 0H147L174 24V82L148 106H56V140H0Z M56 37V69H110L118 62V44L110 37Z
+              M185 0H334L360 24V75L329 94L357 140H301L275 101H241V140H185Z M241 37V64H297L304 58V43L297 37Z
+              M371 140L432 0H519L582 140H521L512 116H436L427 140Z M449 81H499L479 33H469Z
+              M590 0H647V99H745V140H590Z M756 0H813V99H911V140H756Z"/>
+            <path id="lg-city" d="
+              M0 22L24 0H146V32H52L46 38V72L52 78H146V110H24L0 88Z
+              M158 0H204V110H158Z M216 0H370V34H316V110H270V34H216Z
+              M375 0H431L464 40L497 0H553L487 73V110H441V73Z"/>
+            <path id="lg-glint" d="M0 -33Q3 -3 29 0Q3 3 0 33Q-3 3 -29 0Q-3 -3 0 -33" fill="white"/>
           </defs>
-          <g transform="skewX(-10)">
-            <text x="60" y="140" textLength="900" lengthAdjust="spacingAndGlyphs" fill="url(#lg-chrome)" stroke="#15178c" stroke-width="16">BERMUDA</text>
-            <text x="60" y="140" textLength="900" lengthAdjust="spacingAndGlyphs" fill="url(#lg-chrome)" stroke="#ffffff" stroke-width="5">BERMUDA</text>
-            <text x="120" y="272" textLength="900" lengthAdjust="spacingAndGlyphs" fill="url(#lg-ice)" stroke="#15178c" stroke-width="16" style="font-size: 120px">SIMULATOR</text>
-            <text x="120" y="272" textLength="900" lengthAdjust="spacingAndGlyphs" fill="url(#lg-ice)" stroke="#ffffff" stroke-width="5" style="font-size: 120px">SIMULATOR</text>
+          <g transform="translate(88 18) skewX(-15)" stroke-linejoin="round" paint-order="stroke fill">
+            <use href="#lg-prall" y="9" stroke="#0d0e52" stroke-width="20"/>
+            <use href="#lg-prall" stroke="#15178c" stroke-width="19"/>
+            <use href="#lg-prall" stroke="white" stroke-width="6" fill="url(#lg-chrome)"/>
+            <g transform="translate(408 138)">
+              <path d="M-394 34H-26V54H-314ZM-321 66H-26V86H-241Z" fill="#15178c"/>
+              <path d="M-401 28H-26V48H-321Z" fill="#c8f53a"/>
+              <path d="M-328 60H-26V80H-248Z" fill="#19c8e6"/>
+              <use href="#lg-city" y="9" stroke="#0d0e52" stroke-width="20"/>
+              <use href="#lg-city" stroke="#15178c" stroke-width="19"/>
+              <use href="#lg-city" stroke="white" stroke-width="6" fill="url(#lg-ice)"/>
+            </g>
           </g>
+          <use href="#lg-glint" transform="translate(215 29) scale(.74)"/>
+          <use href="#lg-glint" transform="translate(790 156)"/>
         </svg>
         <div id="title-sub">CHARAKTER WÄHLEN <span id="title-count"></span></div>
         <div id="characters" role="radiogroup" aria-label="Figur wählen"></div>

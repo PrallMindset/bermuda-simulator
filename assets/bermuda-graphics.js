@@ -1,3 +1,9 @@
+import {createStreetProps} from './city-props.js?v=fd90ce4aff48'
+import {createTrim} from './city-trim.js?v=ea102d54d1a7'
+import {createLightBake} from './city-light.js?v=085a83d4811b'
+import {createTraffic} from './city-traffic.js?v=bc80a206ad96'
+import {createVisibility} from './city-visibility.js?v=ec749d09bb13'
+import {createBatch} from './city-batch.js?v=73dc9f345337'
 import {createSurfaces} from './bermuda-surfaces.js?v=67c941129336'
 import {createSkin} from './bermuda-skin.js?v=5731657d0a71'
 import {createReflection} from './bermuda-reflection.js?v=5e3f40354888'
@@ -9,6 +15,34 @@ const labels={high:'Hoch',balanced:'Ausgewogen',mobile:'Sparsam'}
 const qualityKey='bermuda.graphics.quality', blurKey='bermuda.graphics.motion'
 function read(key){try{return localStorage.getItem(key)}catch{return null}}
 function save(key,value){try{localStorage.setItem(key,value)}catch{}}
+
+// Keep the game’s distance filter, then refine the draw ranges with the final
+// camera pose. Rebuild the street view after Mina moves and clips the world.
+function cityRenderer(T,g,stats) {
+  const world=g.world
+  if(!world?.cells?.length)return
+  const visibility=createVisibility(T,g)
+  const light=createLightBake(T,g)
+  const batch=createBatch(T,g,visibility)
+  const trim=createTrim(T,g)
+  const traffic=createTraffic(T,g,visibility)
+  const props=createStreetProps(T,g,visibility)
+  Object.assign(stats,{visibility:visibility.stats,batch:batch.stats,traffic:traffic.stats,props:props.stats,
+    trim:trim.stats,lightBake:light.stats})
+  const original=world.cull
+  world.cull=function(eye){
+    original.call(this,eye)
+    batch.update(eye)
+  }
+  return {props,visibility,dispose(){
+    world.cull=original
+    props.dispose()
+    traffic.dispose()
+    trim.dispose()
+    batch.dispose()
+    light.dispose()
+  }}
+}
 
 export function createGraphics(T,g){
   const r=g.renderer, render=r.render, draw=render.bind(r)
@@ -26,6 +60,7 @@ export function createGraphics(T,g){
   const surfaces=createSurfaces(T,g,device),skin=createSkin(T,g,device)
   const sky=createSky(T,g,device)
   const stats={surfaces:surfaces.stats,skin:skin.stats,sky:sky.stats}
+  const city=cityRenderer(T,g,stats)
   function show(){
     const active=blur&&!!film
     if(qualityButton)qualityButton.textContent='Grafik · '+labels[profile]
@@ -69,6 +104,14 @@ export function createGraphics(T,g){
   // on-screen draw. PMREM, mirrors, existing trip passes and UI use their
   // original renderer, avoiding feedback and any second colour conversion.
   function present(scene,cam){
+    if(!city?.visibility.active || scene!==g.scene || cam!==g.cam.camera ||
+       cam.userData.bermudaReflection || r.xr.isPresenting) return display(scene,cam)
+    try {
+      city.props.update(cam,profile)
+      return display(scene,cam)
+    } finally { city.props.restore() }
+  }
+  function display(scene,cam){
     if(!film || !cam?.isPerspectiveCamera || r.getRenderTarget()!==null ||
        cam.userData.bermudaReflection || r.xr.isPresenting || g.retro.on ||
        (scene!==g.scene && scene!==g.amonRoom?.scene && scene!==g.snow?.scene && scene!==g.snow?.hall))
@@ -96,6 +139,7 @@ export function createGraphics(T,g){
       qualityButton?.removeEventListener('click',cycle)
       motionButton?.removeEventListener('click',toggle)
       film?.dispose();motes?.dispose();reflect.dispose()
+      city?.dispose()
       sky.dispose();surfaces.dispose();skin.dispose()
     }
   }
