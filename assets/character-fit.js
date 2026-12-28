@@ -1,5 +1,5 @@
 // Reinforce existing animated chains after cloning. The GLB and clip targets stay intact.
-const playable=new Set('josh thorsten beck max freako rene jj jona tim jimmy thao amir josip timbojones rodach antoinette aloisa bernie keiti bianca genji pippo marlon amon ivan alexej'.split(' '))
+const playable=new Set('josh thorsten beck max freako rene jj jona tim jimmy thao amir josip timbojones rodach antoinette aloisa bernie keiti bianca genji pippo marlon amon magda ivan alexej'.split(' '))
 const meshes=new WeakMap(), finishes=new WeakMap()
 function finish(m){
  if(!m?.isMeshStandardMaterial)return m
