@@ -25,7 +25,7 @@ function finish(path,children) {
   writeFileSync(new URL('../'+path,import.meta.url),code)
   console.log('Updated',path)
 }
-finish('assets/bermuda-graphics.js',['props','visibility','batch','light','trim','traffic'].map(k=>'city-'+k+'.js'))
+finish('assets/bermuda-graphics.js',[...['props','visibility','batch','light','trim','traffic'].map(k=>'city-'+k+'.js'),...['render','actors','runtime'].map(k=>'mobile-'+k+'.js')])
 finish('assets/bermuda-game.js',['prall-effects.js','fox-ring.js','amon-club.js','bermuda-graphics.js'])
 finish('assets/bartu-start.js',['bermuda-game.js'])
 finish('index.html',['bartu-start.js'])

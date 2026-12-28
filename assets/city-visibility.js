@@ -75,37 +75,78 @@ export function createVisibility(T,game) {
   const frustum=new T.Frustum(), vp=new T.Matrix4(), identity=new T.Matrix4()
   const eye=new T.Vector3(), candidate=[], point=new T.Sphere()
   const volumes=Array.from({length:game.mobile?12:24},()=>wallVolume(T))
-  const stats={panels:walls.length,active:0,occluded:0,offscreen:0}
-  let active=false
+  const stats={panels:walls.length,active:0,occluded:0,offscreen:0,reused:0}
+  const local=[], anchor=new T.Vector3(Infinity,Infinity,Infinity)
+  const lastView=new T.Matrix4(), lastProjection=new T.Matrix4()
+  const mask=new Uint8Array(world.cells.length)
+  let active=false, valid=false, nearClip, system, relief
+  function unchanged(camera){
+    let same=valid && nearClip===camera.near && system===camera.coordinateSystem &&
+      relief===world.relief?.visible && camera.matrixWorld.equals(lastView) &&
+      camera.projectionMatrix.equals(lastProjection)
+    for(let i=0;i<mask.length;i++){
+      const visible=world.cells[i].mesh.visible?1:0
+      if(mask[i]!==visible){same=false;mask[i]=visible}
+    }
+    if(!same){
+      lastView.copy(camera.matrixWorld)
+      lastProjection.copy(camera.projectionMatrix)
+      nearClip=camera.near
+      system=camera.coordinateSystem
+      relief=world.relief?.visible
+    }
+    return same
+  }
   function begin(position) {
-    stats.active=stats.occluded=stats.offscreen=0
     const camera=game.cam.camera
     eye.copy(position)
     active=world.group.visible && game.inside<0 && !world.roomGroups.size &&
       game.mode!=='title' && !game.renderer.xr.isPresenting && !game.retro?.on &&
       !game.cabTrip && !game.foxKick && !game.grandeKick &&
       camera.isPerspectiveCamera && !camera.userData.bermudaReflection
-    if(!active)return
     // The source vertices are in street coordinates. If a venue has moved
     // this group, retain its original distance pass until it is back outside.
-    world.group.updateWorldMatrix(true,false)
-    if(!world.group.matrixWorld.equals(identity)){active=false;return}
+    if(active) {
+      world.group.updateWorldMatrix(true,false)
+      active=world.group.matrixWorld.equals(identity)
+    }
+    if(!active){
+      valid=false
+      stats.active=stats.occluded=stats.offscreen=0
+      return
+    }
     camera.updateWorldMatrix(true,false)
     eye.setFromMatrixPosition(camera.matrixWorld)
-    vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
-    frustum.setFromProjectionMatrix(vp,camera.coordinateSystem)
     // Conservative frustum rejection still works when the street material
     // is clipped or translucent. It must not hide things behind a cut wall.
     const mat=world.material
-    if(!mat.visible || !mat.depthWrite || mat.transparent || mat.alphaTest ||
+    const clipped=!mat.visible || !mat.depthWrite || mat.transparent || mat.alphaTest ||
        mat.wireframe || mat.side===T.BackSide || mat.clippingPlanes?.length ||
        game.renderer.clippingPlanes?.length || game.scene?.overrideMaterial ||
-       !camera.layers.isEnabled(0))return
+       !camera.layers.isEnabled(0)
+    // The handheld street batch never casts into the moving sun map. Its
+    // previous range remains exact only with all these inputs unchanged.
+    if(game.mobile && !clipped && unchanged(camera)){
+      stats.reused++
+      return true
+    }
+    valid=game.mobile && !clipped
+    stats.active=stats.occluded=stats.offscreen=0
+    vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    frustum.setFromProjectionMatrix(vp,camera.coordinateSystem)
+    if(clipped)return
     // Include the furthest near-plane corner, even in ultra-wide landscape.
     const p=camera.projectionMatrix.elements
     const near=camera.near*Math.hypot(1,(1+Math.abs(p[8]))/p[0],(1+Math.abs(p[9]))/p[5])
     candidate.length=0
-    for (const wall of walls) {
+    // A wall within 90 m must be within 110 m of any anchor less than
+    // 20 m away. Rebuild on teleports and preserve construction order.
+    if(game.mobile && eye.distanceToSquared(anchor)>=20**2){
+      local.length=0
+      anchor.copy(eye)
+      for(const wall of walls)if(anchor.distanceToSquared(wall.center)<=110.01**2)local.push(wall)
+    }
+    for (const wall of game.mobile?local:walls) {
       if(!wall.mesh.visible)continue
       const d2=eye.distanceToSquared(wall.center)
       if(d2>90**2 || !frustum.intersectsSphere(wall.sphere))continue

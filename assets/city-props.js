@@ -32,13 +32,14 @@ function batchFaces(geo, materials) {
 export function createStreetProps(T, g, visibility) {
   const items = [], view = new T.Frustum(), shadow = new T.Frustum()
   const matrix = new T.Matrix4(), bounds = new T.Sphere()
-  const stops = g.busStops?.group
+  const stops = g.busStops?.group, registered = new WeakSet()
   const stats = {batches:0, instances:0, submitted:0, skippedTriangles:0, mergedGroups:0}
 
   function register(src) {
-    if (!src.isInstancedMesh || src.instanceColor || !src.count ||
+    if (!src?.isInstancedMesh || registered.has(src) || src.instanceColor || !src.count ||
         (src.name !== 'cigMachine' && src.name !== 'stop:model') ||
         src.material?.name === 'Display' || src.material?.transparent) return
+    registered.add(src)
     const geo = batchFaces(src.geometry, src.material)
     if (!geo.boundingSphere) geo.computeBoundingSphere()
     const mesh = new T.InstancedMesh(geo, src.material, src.count)
@@ -58,9 +59,11 @@ export function createStreetProps(T, g, visibility) {
     stats.instances += slots.length
     src.parent.add(mesh)
   }
-  // The GLB normally arrives after graphics setup. A synchronous handler
-  // also covers cached assets without polling or scanning the whole scene.
-  const added = event => register(event.child)
+  // The ad loader replaces the two display panels inside childadded. Three
+  // reuses its event object and nested dispatch can clear event.child. Wait
+  // for the next draw to inspect the settled group and attach our batches.
+  let pending = false
+  const added = () => { pending = true }
   for (const group of [g.cigMachines?.group, stops]) {
     if (group) group.children.slice().forEach(register)
   }
@@ -68,10 +71,16 @@ export function createStreetProps(T, g, visibility) {
 
   function update(camera) {
     stats.submitted = stats.skippedTriangles = 0
+    if (pending) {
+      stops.children.slice().forEach(register)
+      pending = false
+    }
     if (!items.length) return
-    camera.updateMatrixWorld()
-    matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-    view.setFromProjectionMatrix(matrix, camera.coordinateSystem)
+    if (!visibility?.active) {
+      camera.updateMatrixWorld()
+      matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      view.setFromProjectionMatrix(matrix, camera.coordinateSystem)
+    }
     const sun = g.sun?.light
     const shadows = g.renderer.shadowMap.enabled && sun?.visible && sun.castShadow
     if (shadows) {

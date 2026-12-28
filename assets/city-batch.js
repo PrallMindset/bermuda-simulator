@@ -104,7 +104,8 @@ export function createBatch(T,game,visibility) {
     return n
   }
   function update(position){
-    visibility.begin(position)
+    const unchanged=visibility.begin(position)
+    if(game.mobile && unchanged===true)return
     if(!world.group.visible)return
     const shadows=!game.mobile && mesh.castShadow && game.renderer.shadowMap.enabled && sun.castShadow && sun.visible
     if(shadows){

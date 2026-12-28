@@ -84,7 +84,20 @@ for(const mobile of [false,true]){
   assert.equal(fx.stats.sky.width,mobile?256:512)
   if(mobile){
     assert.equal(fx.stats.film,null)
-    click('btn-graphics')
+    assert.equal(button('btn-motion').disabled,true)
+    for(const expected of ['high','balanced','mobile']){
+      click('btn-graphics');frame()
+      assert.equal(fx.stats.profile,expected)
+      assert.equal(fx.stats.film,null)
+    }
+    click('btn-motion');frame()
+    assert.equal(fx.stats.profile,'mobile')
+    assert.equal(fx.stats.blur,false)
+    assert.equal(resolves,0)
+    fx.dispose()
+    assert.equal(renderer.render,original)
+    console.log('mobile',{sceneDraws,resolves,captures})
+    continue
   }
   frame()
   assert.equal(fx.stats.film.shutter,0)
